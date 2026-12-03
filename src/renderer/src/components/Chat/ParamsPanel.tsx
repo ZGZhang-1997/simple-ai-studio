@@ -1,17 +1,9 @@
-import { deepseekWebTools, effectiveThinkingLevel, thinkingSpec } from '@shared/providers'
-import type { ChatParams, ThinkingLevel } from '@shared/types'
+import { deepseekWebTools } from '@shared/providers'
+import type { ChatParams } from '@shared/types'
 
 interface PanelProps {
   params: ChatParams
   onChange: (patch: Partial<ChatParams>) => void
-}
-
-const LEVEL_NAMES: Record<ThinkingLevel, string> = {
-  minimal: 'Minimal',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'XHigh'
 }
 
 function Check({
@@ -33,34 +25,6 @@ function Check({
       </div>
       <input type="checkbox" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
-  )
-}
-
-function ThinkingRow({ params, onChange }: PanelProps): React.JSX.Element {
-  const spec = thinkingSpec(params.model)
-  return (
-    <div className="param-row">
-      <div className="param-label">
-        <span>思考等级</span>
-        <span className="param-hint">{spec ? '选默认等级时不传此参数' : '该模型不支持设置思考等级'}</span>
-      </div>
-      <div className="param-control">
-        {/* 默认等级对应空值：选中它时不传参数 */}
-        <select
-          className="select"
-          value={effectiveThinkingLevel(params) ?? ''}
-          disabled={!spec}
-          onChange={(e) => onChange({ thinkingLevel: (e.target.value || null) as ThinkingLevel | null })}
-        >
-          {!spec?.default && <option value="">默认</option>}
-          {spec?.levels.map((l) => (
-            <option key={l} value={l === spec.default ? '' : l}>
-              {LEVEL_NAMES[l] + (l === spec.default ? '（默认）' : '')}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
   )
 }
 
@@ -107,7 +71,6 @@ export default function ParamsPanel({ params, onChange }: PanelProps): React.JSX
         checked={params.urlContext}
         onChange={(v) => onChange({ urlContext: v })}
       />
-      <ThinkingRow params={params} onChange={onChange} />
     </div>
   )
 }

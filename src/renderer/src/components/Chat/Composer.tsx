@@ -7,6 +7,7 @@ import { countCustomParams } from '@shared/providers'
 import { useUi } from '../../store/uiStore'
 import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
 import ParamsPanel from './ParamsPanel'
+import ThinkingSelect from './ThinkingSelect'
 
 /** 各会话未发送的草稿（切换标签时保留） */
 const drafts = new Map<string, string>()
@@ -35,6 +36,8 @@ export default function Composer({
   const panelRef = useRef<HTMLDivElement>(null)
 
   const provider = settings.providers[params.providerId]
+  const modelName = provider?.models.find((m) => m.enabled && m.id === params.model)?.name ?? params.model
+  const promptName = settings.systemPrompts.find((p) => p.id === params.systemPromptId)?.name ?? '无系统提示词'
   const missingKey = !provider?.apiKey.trim()
   const customCount = countCustomParams(params)
 
@@ -106,12 +109,12 @@ export default function Composer({
         <textarea
           ref={taRef}
           className="composer-input"
-          placeholder="输入消息，Enter 发送，Shift+Enter 换行"
+          placeholder="输入消息，Ctrl+Enter 发送，Enter 换行"
           value={text}
           rows={1}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && e.ctrlKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               send()
             }
@@ -124,6 +127,9 @@ export default function Composer({
             value={modelKey(params.providerId, params.model)}
             onChange={(e) => updateParams(sessionId, parseModelKey(e.target.value))}
           >
+            <button>
+              <span className="chip-label">{modelName}</span>
+            </button>
             <ModelOptions settings={settings} providerId={params.providerId} model={params.model} />
           </select>
 
@@ -137,15 +143,23 @@ export default function Composer({
                 else updateParams(sessionId, { systemPromptId: e.target.value || null })
               }}
             >
+              <button>
+                <span className="chip-label">{promptName}</span>
+              </button>
               <option value="">无系统提示词</option>
               {settings.systemPrompts.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-              <option value="__manage__">管理系统提示词…</option>
+              <hr />
+              <option value="__manage__" className="option-action">
+                管理系统提示词…
+              </option>
             </select>
           </div>
+
+          <ThinkingSelect params={params} onChange={(thinkingLevel) => updateParams(sessionId, { thinkingLevel })} />
 
           <div className="params-anchor" ref={panelRef}>
             <button
@@ -163,7 +177,7 @@ export default function Composer({
                   <button
                     className="link-btn"
                     onClick={() => {
-                      const { providerId: _p, model: _m, systemPromptId: _s, ...rest } = defaultParams()
+                      const { providerId: _p, model: _m, systemPromptId: _s, thinkingLevel: _t, ...rest } = defaultParams()
                       updateParams(sessionId, rest)
                     }}
                   >
@@ -181,7 +195,7 @@ export default function Composer({
               <Square size="0.9em" fill="currentColor" />
             </button>
           ) : (
-            <button className="send-btn" title="发送 (Enter)" disabled={!text.trim()} onClick={send}>
+            <button className="send-btn" title="发送 (Ctrl+Enter)" disabled={!text.trim()} onClick={send}>
               <ArrowUp size="1.1em" />
             </button>
           )}

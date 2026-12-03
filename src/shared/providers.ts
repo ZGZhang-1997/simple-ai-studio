@@ -104,11 +104,11 @@ export function effectiveThinkingLevel(p: ChatParams): ThinkingLevel | null {
 /** 官方文档只说明 deepseek-flash 支持联网搜索和读链接 */
 export const deepseekWebTools = (model: string): boolean => model === 'deepseek-flash'
 
-/** 与默认不同的设置个数，只计算当前厂商的设置 */
+/** 「参数」面板中已开启的设置个数，只计算当前厂商的设置 */
 export function countCustomParams(p: ChatParams): number {
   const on =
     p.providerId === 'deepseek'
       ? [p.webSearch, p.readUrl]
-      : [p.codeExecution, p.googleSearch, p.urlContext, effectiveThinkingLevel(p)]
+      : [p.codeExecution, p.googleSearch, p.urlContext]
   return on.filter(Boolean).length
 }
