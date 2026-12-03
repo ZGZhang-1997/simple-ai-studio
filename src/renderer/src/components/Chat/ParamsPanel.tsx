@@ -1,5 +1,6 @@
 import { RotateCcw } from 'lucide-react'
-import type { ChatParams, ThinkingLevel } from '@shared/types'
+import { providerMeta } from '@shared/providers'
+import type { ModelParams, ReasoningEffort, ThinkingLevel } from '@shared/types'
 
 type NumKey =
   | 'temperature'
@@ -31,6 +32,21 @@ const NUM_SPECS: NumSpec[] = [
   { key: 'presencePenalty', label: 'Presence Penalty', hint: '出现惩罚（-2 ~ 2）', min: -2, max: 2, step: 0.1 },
   { key: 'frequencyPenalty', label: 'Frequency Penalty', hint: '频率惩罚（-2 ~ 2）', min: -2, max: 2, step: 0.1 },
   { key: 'seed', label: 'Seed', hint: '随机种子，固定后输出更可复现', step: 1, integer: true }
+]
+
+/** DeepSeek 与通用说明不同的部分 */
+const DEEPSEEK_SPECS: Partial<Record<NumKey, Partial<NumSpec>>> = {
+  temperature: { hint: '随机性（0 ~ 2），仅在关闭思考时生效' },
+  topP: { hint: '核采样概率阈值，是否生效取决于模型和思考模式', min: 0.01, slider: { min: 0.01, max: 1, fallback: 1 } },
+  maxOutputTokens: { hint: '包含思考过程，最大 393216', max: 393216 }
+}
+
+const EFFORTS: { v: ReasoningEffort | ''; label: string }[] = [
+  { v: '', label: '默认' },
+  { v: 'none', label: '关闭思考' },
+  { v: 'low', label: 'Low' },
+  { v: 'high', label: 'High' },
+  { v: 'max', label: 'Max' }
 ]
 
 const LEVELS: { v: ThinkingLevel | ''; label: string }[] = [
@@ -101,6 +117,38 @@ function NumRow({
   )
 }
 
+function SelectRow<T extends string>({
+  label,
+  hint,
+  options,
+  value,
+  onChange
+}: {
+  label: string
+  hint: string
+  options: { v: T | ''; label: string }[]
+  value: T | null
+  onChange: (v: T | null) => void
+}): React.JSX.Element {
+  return (
+    <div className="param-row">
+      <div className="param-label">
+        <span>{label}</span>
+        <span className="param-hint">{hint}</span>
+      </div>
+      <div className="param-control">
+        <select className="select" value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as T | null)}>
+          {options.map((o) => (
+            <option key={o.v} value={o.v}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  )
+}
+
 function Check({
   label,
   hint,
@@ -123,66 +171,82 @@ function Check({
   )
 }
 
-/** 模型调用参数编辑面板（输入框上方弹出面板与设置中的默认参数共用） */
+/** 模型调用参数编辑面板（输入框上方弹出面板与设置中的默认参数共用），只显示该厂商支持的参数 */
 export default function ParamsPanel({
+  providerId,
   params,
   onChange
 }: {
-  params: ChatParams
-  onChange: (patch: Partial<ChatParams>) => void
+  providerId: string
+  params: ModelParams
+  onChange: (patch: Partial<ModelParams>) => void
 }): React.JSX.Element {
+  const { paramKeys, maxStopSequences } = providerMeta(providerId)
+  const has = (k: keyof ModelParams): boolean => paramKeys.includes(k)
+  const deepseek = providerId === 'deepseek'
+
   return (
     <div className="params-panel">
-      {NUM_SPECS.map((spec) => (
-        <NumRow key={spec.key} spec={spec} value={params[spec.key]} onChange={(v) => onChange({ [spec.key]: v })} />
+      {NUM_SPECS.filter((spec) => has(spec.key)).map((spec) => (
+        <NumRow
+          key={spec.key}
+          spec={deepseek ? { ...spec, ...DEEPSEEK_SPECS[spec.key] } : spec}
+          value={params[spec.key]}
+          onChange={(v) => onChange({ [spec.key]: v })}
+        />
       ))}
-      <div className="param-row">
-        <div className="param-label">
-          <span>思考等级</span>
-          <span className="param-hint">Gemini 3：设置后优先于思考预算</span>
-        </div>
-        <div className="param-control">
-          <select
-            className="select"
-            value={params.thinkingLevel ?? ''}
-            onChange={(e) => onChange({ thinkingLevel: (e.target.value || null) as ThinkingLevel | null })}
-          >
-            {LEVELS.map((l) => (
-              <option key={l.v} value={l.v}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <Check
-        label="显示思考过程"
-        hint="includeThoughts：返回模型的思考摘要"
-        checked={params.includeThoughts}
-        onChange={(v) => onChange({ includeThoughts: v })}
-      />
-      <Check
-        label="Google 搜索"
-        hint="googleSearch 工具：联网搜索并给出来源"
-        checked={params.googleSearch}
-        onChange={(v) => onChange({ googleSearch: v })}
-      />
-      <Check
-        label="URL 上下文"
-        hint="urlContext 工具：读取提问中的网页链接"
-        checked={params.urlContext}
-        onChange={(v) => onChange({ urlContext: v })}
-      />
+      {has('thinkingLevel') && (
+        <SelectRow
+          label="思考等级"
+          hint="Gemini 3：设置后优先于思考预算"
+          options={LEVELS}
+          value={params.thinkingLevel}
+          onChange={(v) => onChange({ thinkingLevel: v })}
+        />
+      )}
+      {has('reasoningEffort') && (
+        <SelectRow
+          label="思考强度"
+          hint="默认开启思考，强度为 High"
+          options={EFFORTS}
+          value={params.reasoningEffort}
+          onChange={(v) => onChange({ reasoningEffort: v })}
+        />
+      )}
+      {has('includeThoughts') && (
+        <Check
+          label="显示思考过程"
+          hint={deepseek ? '显示并保存模型返回的思考内容' : 'includeThoughts：返回模型的思考摘要'}
+          checked={params.includeThoughts}
+          onChange={(v) => onChange({ includeThoughts: v })}
+        />
+      )}
+      {has('googleSearch') && (
+        <Check
+          label="Google 搜索"
+          hint="googleSearch 工具：联网搜索并给出来源"
+          checked={params.googleSearch}
+          onChange={(v) => onChange({ googleSearch: v })}
+        />
+      )}
+      {has('urlContext') && (
+        <Check
+          label="URL 上下文"
+          hint="urlContext 工具：读取提问中的网页链接"
+          checked={params.urlContext}
+          onChange={(v) => onChange({ urlContext: v })}
+        />
+      )}
       <div className="param-row column">
         <div className="param-label">
           <span>停止序列</span>
-          <span className="param-hint">每行一个，生成遇到时停止（最多 5 个）</span>
+          <span className="param-hint">每行一个，生成遇到时停止（最多 {maxStopSequences} 个）</span>
         </div>
         <textarea
           className="input"
           rows={2}
           value={params.stopSequences.join('\n')}
-          onChange={(e) => onChange({ stopSequences: e.target.value.split('\n').slice(0, 5) })}
+          onChange={(e) => onChange({ stopSequences: e.target.value.split('\n').slice(0, maxStopSequences) })}
         />
       </div>
     </div>

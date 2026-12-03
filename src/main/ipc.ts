@@ -29,7 +29,7 @@ export function titleBarOverlay(fontSize: number, dark: boolean): Electron.Title
 
 function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
-  if (/ERR_PROXY_CONNECTION_FAILED/.test(msg)) return `代理连接失败，请检查 设置 → 模型服务 → 网络代理。(${msg})`
+  if (/ERR_PROXY_CONNECTION_FAILED/.test(msg)) return `代理连接失败，请检查 设置 → 模型配置 → 网络代理。(${msg})`
   if (/ERR_CONNECTION_(TIMED_OUT|RESET|CLOSED|REFUSED)|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(msg)) {
     return `网络连接失败，请检查网络或代理设置。(${msg})`
   }

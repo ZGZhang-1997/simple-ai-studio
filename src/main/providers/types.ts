@@ -2,7 +2,7 @@ import type { ChatEvent, ChatRequest, ProviderConfig, RemoteModel } from '@share
 
 export type EmitFn = (e: ChatEvent) => void
 
-/** 一个模型服务商的实现。新增服务商（如 OpenAI）时实现该接口并在 index.ts 注册即可。 */
+/** 一个模型厂商的实现。新增厂商（如 OpenAI）时实现该接口并在 index.ts 注册即可。 */
 export interface ChatProvider {
   id: string
   listModels(config: ProviderConfig): Promise<RemoteModel[]>

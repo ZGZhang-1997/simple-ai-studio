@@ -38,8 +38,22 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
       stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
     }
     el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
+    // 拖动分割线或缩放窗口时内容重新换行：原本停在底部的保持在底部
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight
+    })
+    ro.observe(el)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      ro.disconnect()
+    }
   }, [])
+
+  // 展开或收起轮次不触发滚动事件，需重新判断是否停在底部
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+  }, [expanded])
 
   if (!session) return <div className="chat" />
 

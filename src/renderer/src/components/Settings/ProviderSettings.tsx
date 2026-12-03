@@ -1,16 +1,94 @@
 import { useState } from 'react'
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
-import { GEMINI_DEFAULT_BASE_URL } from '@shared/defaults'
-import type { ChatParams, ProviderConfig, ProxyMode } from '@shared/types'
+import { providerMeta } from '@shared/providers'
+import type { ProviderConfig, ProxyMode } from '@shared/types'
 import { enabledModels, updateSettings, useApp } from '../../store/appStore'
-import { showToast } from '../../store/uiStore'
+import { showToast, useUi } from '../../store/uiStore'
 import ParamsPanel from '../Chat/ParamsPanel'
+import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
 
 export default function ProviderSettings(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
-  const providerIds = Object.keys(settings.providers)
-  const [pid, setPid] = useState(providerIds[0])
+  const selected = useUi((s) => s.settingsProvider) ?? settings.newSession.providerId
+  const pid = settings.providers[selected] ? selected : Object.keys(settings.providers)[0]
+  const { newSession } = settings
+
+  return (
+    <div className="form">
+      <div className="seg provider-seg" role="tablist" aria-label="模型厂商">
+        {Object.values(settings.providers).map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            aria-selected={p.id === pid}
+            className={p.id === pid ? 'active' : ''}
+            onClick={() => useUi.setState({ settingsProvider: p.id })}
+          >
+            {p.name}
+          </button>
+        ))}
+      </div>
+
+      <ProviderForm key={pid} pid={pid} />
+
+      <div className="section-title">所有厂商通用</div>
+
+      <div className="card">
+        <div className="card-title">新会话默认模型</div>
+        <select
+          className="select"
+          value={modelKey(newSession.providerId, newSession.model)}
+          onChange={(e) => {
+            const m = parseModelKey(e.target.value)
+            updateSettings((s) => ({ ...s, newSession: { ...s.newSession, ...m } }))
+          }}
+        >
+          <ModelOptions settings={settings} providerId={newSession.providerId} model={newSession.model} />
+        </select>
+        <div className="field-hint">只列出已填写 API Key 的厂商的模型。</div>
+      </div>
+
+      <div className="card">
+        <div className="card-title">网络代理</div>
+        <div className="radio-row">
+          {(
+            [
+              ['system', '使用系统代理'],
+              ['direct', '不使用代理'],
+              ['custom', '自定义代理']
+            ] as [ProxyMode, string][]
+          ).map(([v, label]) => (
+            <label key={v} className="radio">
+              <input
+                type="radio"
+                checked={settings.proxy.mode === v}
+                onChange={() => updateSettings((s) => ({ ...s, proxy: { ...s.proxy, mode: v } }))}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        {settings.proxy.mode === 'custom' && (
+          <div className="field">
+            <input
+              className="input"
+              placeholder="例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
+              value={settings.proxy.url}
+              onChange={(e) => updateSettings((s) => ({ ...s, proxy: { ...s.proxy, url: e.target.value } }))}
+              spellCheck={false}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 单个厂商的配置 */
+function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
+  const settings = useApp((s) => s.settings)
   const provider = settings.providers[pid]
+  const meta = providerMeta(pid)
   const [showKey, setShowKey] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -21,11 +99,10 @@ export default function ProviderSettings(): React.JSX.Element {
   const update = (patch: Partial<ProviderConfig>): void =>
     updateSettings((s) => ({ ...s, providers: { ...s.providers, [pid]: { ...s.providers[pid], ...patch } } }))
 
-  const updateDefaults = (patch: Partial<ChatParams>): void =>
-    updateSettings((s) => ({ ...s, defaultParams: { ...s.defaultParams, ...patch } }))
-
   const enabled = enabledModels(settings, pid)
-  const [testModel, setTestModel] = useState(settings.defaultParams.model)
+  const [testModel, setTestModel] = useState(
+    settings.newSession.providerId === pid ? settings.newSession.model : (enabled[0]?.id ?? meta.models[0].id)
+  )
 
   const fetchModels = async (): Promise<void> => {
     setFetching(true)
@@ -73,17 +150,7 @@ export default function ProviderSettings(): React.JSX.Element {
   )
 
   return (
-    <div className="form">
-      {providerIds.length > 1 && (
-        <div className="seg">
-          {providerIds.map((id) => (
-            <button key={id} className={id === pid ? 'active' : ''} onClick={() => setPid(id)}>
-              {settings.providers[id].name}
-            </button>
-          ))}
-        </div>
-      )}
-
+    <>
       <div className="card">
         <div className="card-title">{provider.name}</div>
         <div className="field">
@@ -92,7 +159,7 @@ export default function ProviderSettings(): React.JSX.Element {
             <input
               className="input"
               type={showKey ? 'text' : 'password'}
-              placeholder="在 Google AI Studio 获取的 API Key"
+              placeholder={meta.keyPlaceholder}
               value={provider.apiKey}
               onChange={(e) => update({ apiKey: e.target.value })}
               spellCheck={false}
@@ -103,8 +170,8 @@ export default function ProviderSettings(): React.JSX.Element {
           </div>
           <div className="field-hint">
             API Key 使用系统加密保存在本机。获取地址：
-            <a href="#" onClick={(e) => { e.preventDefault(); void window.api.openExternal('https://aistudio.google.com/apikey') }}>
-              aistudio.google.com/apikey
+            <a href="#" onClick={(e) => { e.preventDefault(); void window.api.openExternal(meta.keyUrl) }}>
+              {meta.keyUrl.replace('https://', '')}
             </a>
           </div>
         </div>
@@ -113,16 +180,16 @@ export default function ProviderSettings(): React.JSX.Element {
           <div className="input-group">
             <input
               className="input"
-              placeholder={GEMINI_DEFAULT_BASE_URL}
+              placeholder={meta.baseUrl}
               value={provider.baseUrl}
               onChange={(e) => update({ baseUrl: e.target.value })}
               spellCheck={false}
             />
-            <button className="btn" onClick={() => update({ baseUrl: GEMINI_DEFAULT_BASE_URL })}>
+            <button className="btn" onClick={() => update({ baseUrl: meta.baseUrl })}>
               重置
             </button>
           </div>
-          <div className="field-hint">使用中转/反向代理服务时修改此地址，请求路径为 /v1beta/models/…</div>
+          <div className="field-hint">使用中转/反向代理服务时修改此地址，请求路径为 {meta.pathHint}</div>
         </div>
         <div className="field">
           <label>测试连接</label>
@@ -187,7 +254,7 @@ export default function ProviderSettings(): React.JSX.Element {
         <div className="input-group">
           <input
             className="input"
-            placeholder="手动添加模型 ID，如 gemini-2.5-pro"
+            placeholder={`手动添加模型 ID，如 ${meta.models[1].id}`}
             value={newModel}
             onChange={(e) => setNewModel(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addModel()}
@@ -199,63 +266,16 @@ export default function ProviderSettings(): React.JSX.Element {
       </div>
 
       <div className="card">
-        <div className="card-title">网络代理</div>
-        <div className="radio-row">
-          {(
-            [
-              ['system', '使用系统代理'],
-              ['direct', '不使用代理'],
-              ['custom', '自定义代理']
-            ] as [ProxyMode, string][]
-          ).map(([v, label]) => (
-            <label key={v} className="radio">
-              <input
-                type="radio"
-                checked={settings.proxy.mode === v}
-                onChange={() => updateSettings((s) => ({ ...s, proxy: { ...s.proxy, mode: v } }))}
-              />
-              {label}
-            </label>
-          ))}
+        <div className="card-title">默认调用参数</div>
+        <div className="field-hint">
+          新会话使用 {provider.name} 的模型时采用。留空表示不传该参数，使用模型自身的默认值。每个会话可在输入框下方的「参数」中单独调整。
         </div>
-        {settings.proxy.mode === 'custom' && (
-          <div className="field">
-            <input
-              className="input"
-              placeholder="例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
-              value={settings.proxy.url}
-              onChange={(e) => updateSettings((s) => ({ ...s, proxy: { ...s.proxy, url: e.target.value } }))}
-              spellCheck={false}
-            />
-          </div>
-        )}
+        <ParamsPanel
+          providerId={pid}
+          params={provider.params}
+          onChange={(patch) => update({ params: { ...provider.params, ...patch } })}
+        />
       </div>
-
-      <div className="card">
-        <div className="card-title">新会话默认设置</div>
-        <div className="field">
-          <label>默认模型</label>
-          <select
-            className="select"
-            value={settings.defaultParams.model}
-            onChange={(e) => updateDefaults({ model: e.target.value, providerId: pid })}
-          >
-            {(enabled.some((m) => m.id === settings.defaultParams.model)
-              ? enabled
-              : [{ id: settings.defaultParams.model, name: settings.defaultParams.model }, ...enabled]
-            ).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label>默认调用参数</label>
-          <div className="field-hint">留空表示不传该参数，使用模型自身的默认值。每个会话可在输入框上方单独调整。</div>
-          <ParamsPanel params={settings.defaultParams} onChange={updateDefaults} />
-        </div>
-      </div>
-    </div>
+    </>
   )
 }

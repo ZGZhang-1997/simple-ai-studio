@@ -1,53 +1,27 @@
-import {
-  ChatParams,
-  Settings,
-  Tree,
-  UNCATEGORIZED_ID,
-  UNCATEGORIZED_NAME,
-  type ProviderConfig
-} from './types'
+import { defaultModelParams, defaultProvider, PROVIDERS } from './providers'
+import { ChatParams, Settings, Tree, UNCATEGORIZED_ID, UNCATEGORIZED_NAME } from './types'
 
 /** 标签栏高度（rem），须与 theme.css 中的 --tab-h 一致 */
 export const TAB_BAR_REM = 2.6
 
-export const GEMINI_DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com'
-
-export const defaultGeminiProvider = (): ProviderConfig => ({
-  id: 'gemini',
-  name: 'Google Gemini',
-  apiKey: '',
-  baseUrl: GEMINI_DEFAULT_BASE_URL,
-  models: [
-    { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', enabled: true },
-    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', enabled: true },
-    { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', enabled: true }
-  ]
-})
-
 export const defaultParams = (): ChatParams => ({
   providerId: 'gemini',
-  model: 'gemini-2.5-flash',
+  model: PROVIDERS.gemini.models[0].id,
   systemPromptId: null,
-  temperature: null,
-  topP: null,
-  topK: null,
-  maxOutputTokens: null,
-  presencePenalty: null,
-  frequencyPenalty: null,
-  seed: null,
-  thinkingBudget: null,
-  thinkingLevel: null,
-  includeThoughts: false,
-  googleSearch: false,
-  urlContext: false,
-  stopSequences: []
+  ...defaultModelParams('gemini')
+})
+
+/** 新会话的初始参数 */
+export const newSessionParams = (s: Settings): ChatParams => ({
+  ...(s.providers[s.newSession.providerId]?.params ?? defaultModelParams(s.newSession.providerId)),
+  ...s.newSession
 })
 
 export const defaultSettings = (): Settings => ({
-  providers: { gemini: defaultGeminiProvider() },
+  providers: Object.fromEntries(Object.keys(PROVIDERS).map((id) => [id, defaultProvider(id)])),
   proxy: { mode: 'system', url: '' },
   systemPrompts: [],
-  defaultParams: defaultParams(),
+  newSession: { providerId: 'gemini', model: PROVIDERS.gemini.models[0].id, systemPromptId: null },
   appearance: { theme: 'system', fontSize: 14 },
   trash: { retention: '3m' },
   ui: { openTabs: [], activeTab: null, sidebarWidth: 260, collapsedFolders: [] }
@@ -80,14 +54,28 @@ export function mergeDefaults<T>(defaults: T, saved: unknown): T {
   return saved as T
 }
 
-export function normalizeSettings(saved: unknown): Settings {
-  const s = mergeDefaults(defaultSettings(), saved)
-  // 每个已保存的服务商也补齐字段
-  for (const [id, p] of Object.entries(s.providers)) {
-    const base = id === 'gemini' ? defaultGeminiProvider() : { ...defaultGeminiProvider(), id, name: id, models: [] }
-    s.providers[id] = mergeDefaults(base, p)
+/**
+ * 0.4.0 及更早版本只有一份 defaultParams（模型、系统提示词和调用参数，均用于 Gemini）：
+ * 拆分为 newSession 和 Gemini 的 params。导入旧备份时也会经过这里。
+ */
+function upgradeDefaultParams(saved: unknown): unknown {
+  if (!isPlainObject(saved) || !isPlainObject(saved.defaultParams)) return saved
+  const { defaultParams: old, ...rest } = saved
+  if (rest.newSession) return rest
+  const { providerId, model, systemPromptId, ...params } = old as Record<string, unknown>
+  const providers = isPlainObject(rest.providers) ? rest.providers : {}
+  const gemini = isPlainObject(providers.gemini) ? providers.gemini : {}
+  return {
+    ...rest,
+    newSession: { providerId, model, systemPromptId },
+    providers: { ...providers, gemini: { ...gemini, params } }
   }
-  s.defaultParams = mergeDefaults(defaultParams(), s.defaultParams)
+}
+
+export function normalizeSettings(saved: unknown): Settings {
+  const s = mergeDefaults(defaultSettings(), upgradeDefaultParams(saved))
+  // 每个已保存的厂商也补齐字段
+  for (const [id, p] of Object.entries(s.providers)) s.providers[id] = mergeDefaults(defaultProvider(id), p)
   return s
 }
 

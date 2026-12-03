@@ -5,6 +5,10 @@
   --radius: 0.5rem;
   --radius-sm: 0.3rem;
   --tab-h: 2.6rem;
+  /* 滚动条宽度 */
+  --scrollbar-w: 0.6rem;
+  /* 会话文字区域和发送框到左右边界的距离 */
+  --chat-gap: 2.5rem;
 }
 
 :root,
@@ -104,7 +108,7 @@ textarea {
 }
 
 ::-webkit-scrollbar {
-  width: 0.6rem;
+  width: var(--scrollbar-w);
   height: 0.6rem;
 }
 ::-webkit-scrollbar-thumb {

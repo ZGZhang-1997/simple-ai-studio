@@ -6,7 +6,7 @@ import { confirmDialog } from '../../store/uiStore'
 
 export default function PromptSettings(): React.JSX.Element {
   const prompts = useApp((s) => s.settings.systemPrompts)
-  const defaultId = useApp((s) => s.settings.defaultParams.systemPromptId)
+  const defaultId = useApp((s) => s.settings.newSession.systemPromptId)
   const [selected, setSelected] = useState<string | null>(prompts[0]?.id ?? null)
   const current = prompts.find((p) => p.id === selected) ?? null
 
@@ -24,13 +24,13 @@ export default function PromptSettings(): React.JSX.Element {
     updateSettings((s) => ({
       ...s,
       systemPrompts: s.systemPrompts.filter((x) => x.id !== p.id),
-      defaultParams: s.defaultParams.systemPromptId === p.id ? { ...s.defaultParams, systemPromptId: null } : s.defaultParams
+      newSession: s.newSession.systemPromptId === p.id ? { ...s.newSession, systemPromptId: null } : s.newSession
     }))
     setSelected(prompts.find((x) => x.id !== p.id)?.id ?? null)
   }
 
   const setDefault = (id: string | null): void =>
-    updateSettings((s) => ({ ...s, defaultParams: { ...s.defaultParams, systemPromptId: id } }))
+    updateSettings((s) => ({ ...s, newSession: { ...s.newSession, systemPromptId: id } }))
 
   return (
     <div className="prompts">

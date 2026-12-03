@@ -7,10 +7,10 @@ import AppearanceSettings from './AppearanceSettings'
 import DataSettings from './DataSettings'
 
 const PAGES = [
-  { id: 'provider', label: '模型服务', icon: Cpu, el: ProviderSettings },
+  { id: 'provider', label: '模型配置', icon: Cpu, el: ProviderSettings },
   { id: 'prompts', label: '系统提示词', icon: ScrollText, el: PromptSettings },
   { id: 'appearance', label: '外观', icon: Palette, el: AppearanceSettings },
-  { id: 'data', label: '数据与关于', icon: Database, el: DataSettings }
+  { id: 'data', label: '数据', icon: Database, el: DataSettings }
 ] as const
 
 export default function SettingsModal(): React.JSX.Element {

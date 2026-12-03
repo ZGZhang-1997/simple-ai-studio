@@ -60,7 +60,7 @@ export default function DataSettings(): React.JSX.Element {
               }
             }}
           >
-            <Download size="1em" /> 导出备份
+            <Upload size="1em" /> 导出备份
           </button>
           <button
             className="btn"
@@ -79,7 +79,7 @@ export default function DataSettings(): React.JSX.Element {
               }
             }}
           >
-            <Upload size="1em" /> 导入备份
+            <Download size="1em" /> 导入备份
           </button>
         </div>
         <div className="field-hint">备份文件不包含 API Key。</div>

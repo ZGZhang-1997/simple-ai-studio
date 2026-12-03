@@ -1,35 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUp, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
 import type { ChatParams } from '@shared/types'
-import { enabledModels, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
-import { defaultParams } from '@shared/defaults'
+import { selectModel, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
+import { countCustomParams, defaultModelParams } from '@shared/providers'
 import { useUi } from '../../store/uiStore'
+import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
 import ParamsPanel from './ParamsPanel'
 
 /** 各会话未发送的草稿（切换标签时保留） */
 const drafts = new Map<string, string>()
 
-function countCustom(p: ChatParams): number {
-  const d = defaultParams()
-  let n = 0
-  for (const k of [
-    'temperature',
-    'topP',
-    'topK',
-    'maxOutputTokens',
-    'presencePenalty',
-    'frequencyPenalty',
-    'seed',
-    'thinkingBudget',
-    'thinkingLevel',
-    'includeThoughts',
-    'googleSearch',
-    'urlContext'
-  ] as const) {
-    if (p[k] !== d[k]) n++
-  }
-  if (p.stopSequences.some((s) => s)) n++
-  return n
+function fitHeight(ta: HTMLTextAreaElement): void {
+  const max = window.innerHeight * 0.4
+  ta.style.height = 'auto'
+  ta.style.height = `${Math.min(ta.scrollHeight, max)}px`
+  ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden'
 }
 
 export default function Composer({
@@ -49,12 +34,8 @@ export default function Composer({
   const panelRef = useRef<HTMLDivElement>(null)
 
   const provider = settings.providers[params.providerId]
-  const models = enabledModels(settings, params.providerId)
-  const modelOptions = models.some((m) => m.id === params.model)
-    ? models
-    : [{ id: params.model, name: params.model }, ...models]
   const missingKey = !provider?.apiKey.trim()
-  const customCount = countCustom(params)
+  const customCount = countCustomParams(params)
 
   useEffect(() => {
     drafts.set(sessionId, text)
@@ -66,13 +47,22 @@ export default function Composer({
   }, [sessionId])
 
   useLayoutEffect(() => {
+    if (taRef.current) fitHeight(taRef.current)
+  }, [text])
+
+  // 宽度随窗口和侧边栏变化，换行改变后重新计算高度
+  useEffect(() => {
     const ta = taRef.current
     if (!ta) return
-    const max = window.innerHeight * 0.4
-    ta.style.height = 'auto'
-    ta.style.height = `${Math.min(ta.scrollHeight, max)}px`
-    ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden'
-  }, [text])
+    let width = ta.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (ta.clientWidth === width) return
+      width = ta.clientWidth
+      fitHeight(ta)
+    })
+    ro.observe(ta)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     if (!panelOpen) return
@@ -102,8 +92,11 @@ export default function Composer({
       {missingKey && (
         <div className="composer-warn">
           <AlertTriangle size="1em" />
-          <span>尚未配置 {provider?.name ?? '模型服务'} 的 API Key。</span>
-          <button className="link-btn" onClick={() => openSettings('provider')}>
+          <span>尚未配置 {provider?.name ?? params.providerId} 的 API Key。</span>
+          <button className="link-btn" onClick={() => {
+              useUi.setState({ settingsProvider: params.providerId })
+              openSettings('provider')
+            }}>
             前往设置
           </button>
         </div>
@@ -127,14 +120,13 @@ export default function Composer({
           <select
             className="chip-select"
             title="模型"
-            value={params.model}
-            onChange={(e) => updateParams(sessionId, { model: e.target.value })}
+            value={modelKey(params.providerId, params.model)}
+            onChange={(e) => {
+              const m = parseModelKey(e.target.value)
+              selectModel(sessionId, m.providerId, m.model)
+            }}
           >
-            {modelOptions.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
+            <ModelOptions settings={settings} providerId={params.providerId} model={params.model} />
           </select>
 
           <div className="chip-with-icon" title="系统提示词">
@@ -172,16 +164,16 @@ export default function Composer({
                   <span>调用参数</span>
                   <button
                     className="link-btn"
-                    onClick={() => {
-                      const d = settings.defaultParams
-                      const { providerId: _p, model: _m, systemPromptId: _s, ...rest } = d
-                      updateParams(sessionId, rest)
-                    }}
+                    onClick={() => updateParams(sessionId, provider?.params ?? defaultModelParams(params.providerId))}
                   >
                     恢复为默认参数
                   </button>
                 </div>
-                <ParamsPanel params={params} onChange={(patch) => updateParams(sessionId, patch)} />
+                <ParamsPanel
+                  providerId={params.providerId}
+                  params={params}
+                  onChange={(patch) => updateParams(sessionId, patch)}
+                />
               </div>
             )}
           </div>

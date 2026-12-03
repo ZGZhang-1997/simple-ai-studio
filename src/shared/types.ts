@@ -44,6 +44,7 @@ export interface Tree {
 
 // ---------- 会话 ----------
 export type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high'
+export type ReasoningEffort = 'none' | 'low' | 'high' | 'max'
 
 export interface ChatParams {
   providerId: string
@@ -61,11 +62,16 @@ export interface ChatParams {
   thinkingBudget: number | null
   /** Gemini 3 系列：思考等级；null 不传。与 thinkingBudget 同时设置时只发送思考等级 */
   thinkingLevel: ThinkingLevel | null
+  /** DeepSeek：思考强度（none 关闭思考）；null 不传 */
+  reasoningEffort: ReasoningEffort | null
   includeThoughts: boolean
   googleSearch: boolean
   urlContext: boolean
   stopSequences: string[]
 }
+
+/** 调用参数中与具体模型厂商相关的部分 */
+export type ModelParams = Omit<ChatParams, 'providerId' | 'model' | 'systemPromptId'>
 
 export interface Usage {
   promptTokens?: number
@@ -119,6 +125,8 @@ export interface ProviderConfig {
   apiKey: string
   baseUrl: string
   models: ModelInfo[]
+  /** 新会话使用该厂商的模型时的默认调用参数 */
+  params: ModelParams
 }
 
 export interface SystemPrompt {
@@ -136,7 +144,8 @@ export interface Settings {
   providers: Record<string, ProviderConfig>
   proxy: { mode: ProxyMode; url: string }
   systemPrompts: SystemPrompt[]
-  defaultParams: ChatParams
+  /** 新会话的默认模型和系统提示词；调用参数取自对应厂商的 params */
+  newSession: Pick<ChatParams, 'providerId' | 'model' | 'systemPromptId'>
   appearance: { theme: ThemeMode; fontSize: number }
   trash: { retention: TrashRetention }
   ui: {

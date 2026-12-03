@@ -601,12 +601,12 @@ input[type='radio'] {
 .chat-scroll {
   flex: 1;
   overflow-y: auto;
+  /* 始终预留滚动条宽度，使文字区域与发送框左右对齐 */
+  scrollbar-gutter: stable;
   min-height: 0;
 }
 .chat-inner {
-  max-width: 54rem;
-  margin: 0 auto;
-  padding: 1.2rem 1.5rem 2rem;
+  padding: 1.2rem calc(var(--chat-gap) - var(--scrollbar-w)) 2rem var(--chat-gap);
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -843,10 +843,7 @@ input[type='radio'] {
 /* ================= 输入区 ================= */
 .composer {
   flex-shrink: 0;
-  width: 100%;
-  max-width: 54rem;
-  margin: 0 auto;
-  padding: 0 1.5rem 1rem;
+  padding: 0 var(--chat-gap) 1rem;
 }
 .composer-warn {
   display: flex;
@@ -1363,6 +1360,18 @@ input[type='radio'] {
   padding: 0.3rem 0.8rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+.provider-seg {
+  align-self: stretch;
+}
+.provider-seg button {
+  flex: 1;
+  padding: 0.45rem 0.8rem;
+}
+.section-title {
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--text-2);
 }
 .seg button.active {
   background: var(--bg-elev);

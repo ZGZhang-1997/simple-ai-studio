@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { defaultParams, defaultSettings, defaultTree, mergeDefaults } from '@shared/defaults'
+import { defaultParams, defaultSettings, defaultTree, mergeDefaults, newSessionParams } from '@shared/defaults'
 import {
   DEFAULT_SESSION_TITLE,
   TEMP_SESSION_TITLE,
@@ -148,7 +148,7 @@ const unreadable = new Set<string>()
 function normalizeSession(data: SessionData | null, id: string, settings: Settings): SessionData {
   if (data) unreadable.delete(id)
   else unreadable.add(id)
-  if (!data) return { id, params: { ...settings.defaultParams }, turns: [] }
+  if (!data) return { id, params: newSessionParams(settings), turns: [] }
   return { ...data, id, params: mergeDefaults(defaultParams(), data.params), turns: data.turns ?? [] }
 }
 
@@ -302,7 +302,7 @@ export async function createSession(folderId: string = UNCATEGORIZED_ID, tempora
   const now = Date.now()
   const meta: SessionMeta = { id, title: DEFAULT_SESSION_TITLE, folderId, createdAt: now, updatedAt: now }
   if (temporary) Object.assign(meta, { title: TEMP_SESSION_TITLE, temporary })
-  const data: SessionData = { id, params: { ...get().settings.defaultParams }, turns: [] }
+  const data: SessionData = { id, params: newSessionParams(get().settings), turns: [] }
   updateTree((t) => ({ ...t, sessions: [...t.sessions, meta] }))
   set((s) => ({ sessions: { ...s.sessions, [id]: data } }))
   expandFolder(folderId)
@@ -573,6 +573,13 @@ export function updateParams(sessionId: string, patch: Partial<ChatParams>): voi
   saveSessionSoon(sessionId)
 }
 
+/** 切换模型；换到其他厂商时，调用参数改用该厂商的默认参数（各厂商支持的参数不同） */
+export function selectModel(sessionId: string, providerId: string, model: string): void {
+  const cur = get().sessions[sessionId]?.params
+  const params = cur?.providerId === providerId ? {} : get().settings.providers[providerId]?.params
+  updateParams(sessionId, { ...params, providerId, model })
+}
+
 export function toggleTurn(sessionId: string, turnId: string): void {
   set((s) => {
     const cur = { ...(s.expanded[sessionId] ?? {}) }
@@ -658,7 +665,7 @@ function startStream(sessionId: string, turnId: string): void {
   set((st) => ({ streams: { ...st.streams, [sessionId]: info } }))
 
   if (!provider) {
-    handleChatEvent({ requestId, type: 'error', message: `未找到模型服务商：${s.params.providerId}` })
+    handleChatEvent({ requestId, type: 'error', message: `未找到模型厂商：${s.params.providerId}` })
     return
   }
   api
