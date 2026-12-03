@@ -1,0 +1,101 @@
+import { create } from 'zustand'
+
+// ---------- 对话框（替代 Electron 中不可用的 window.prompt） ----------
+export interface DialogRequest {
+  kind: 'confirm' | 'prompt' | 'alert'
+  title: string
+  message?: string
+  defaultValue?: string
+  okText?: string
+  danger?: boolean
+  resolve: (value: string | boolean | null) => void
+}
+
+// ---------- 右键菜单 ----------
+export interface MenuItem {
+  label?: string
+  onClick?: () => void
+  danger?: boolean
+  disabled?: boolean
+  separator?: boolean
+  /** 子项缩进层级（用于“移动到”列表） */
+  indent?: number
+  header?: boolean
+}
+
+/** 侧边栏目录树中高亮选中的项 */
+export interface TreeSelection {
+  kind: 'session' | 'folder'
+  id: string
+}
+
+interface UiState {
+  selected: TreeSelection | null
+  trashOpen: boolean
+  select(sel: TreeSelection | null): void
+  openTrash(): void
+  closeTrash(): void
+  dialog: DialogRequest | null
+  menu: { x: number; y: number; items: MenuItem[] } | null
+  toast: { text: string; id: number } | null
+  settingsOpen: boolean
+  settingsPage: string
+  renamingId: string | null
+  setRenaming(id: string | null): void
+  openMenu(x: number, y: number, items: MenuItem[]): void
+  closeMenu(): void
+  openSettings(page?: string): void
+  closeSettings(): void
+}
+
+export const useUi = create<UiState>((set) => ({
+  selected: null,
+  trashOpen: false,
+  select: (selected) => set({ selected }),
+  openTrash: () => set({ trashOpen: true }),
+  closeTrash: () => set({ trashOpen: false }),
+  dialog: null,
+  menu: null,
+  toast: null,
+  settingsOpen: false,
+  settingsPage: 'provider',
+  renamingId: null,
+  setRenaming: (id) => set({ renamingId: id }),
+  openMenu: (x, y, items) => set({ menu: { x, y, items } }),
+  closeMenu: () => set({ menu: null }),
+  openSettings: (page) => set((s) => ({ settingsOpen: true, settingsPage: page ?? s.settingsPage })),
+  closeSettings: () => set({ settingsOpen: false })
+}))
+
+function ask(req: Omit<DialogRequest, 'resolve'>): Promise<string | boolean | null> {
+  return new Promise((resolve) => {
+    useUi.setState({
+      dialog: {
+        ...req,
+        resolve: (v) => {
+          useUi.setState({ dialog: null })
+          resolve(v)
+        }
+      }
+    })
+  })
+}
+
+export const confirmDialog = (
+  title: string,
+  message?: string,
+  opts?: { okText?: string; danger?: boolean }
+): Promise<boolean> => ask({ kind: 'confirm', title, message, ...opts }).then((v) => v === true)
+
+export const promptDialog = (title: string, defaultValue = '', message?: string): Promise<string | null> =>
+  ask({ kind: 'prompt', title, defaultValue, message }).then((v) => (typeof v === 'string' ? v : null))
+
+export const alertDialog = (title: string, message?: string): Promise<void> =>
+  ask({ kind: 'alert', title, message }).then(() => undefined)
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+export function showToast(text: string): void {
+  clearTimeout(toastTimer)
+  useUi.setState({ toast: { text, id: Date.now() } })
+  toastTimer = setTimeout(() => useUi.setState({ toast: null }), 2200)
+}

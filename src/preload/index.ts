@@ -1,0 +1,37 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { Api, ChatEvent } from '../shared/types'
+
+const api: Api = {
+  getInitialState: () => ipcRenderer.invoke('state:get'),
+  saveSettings: (s) => ipcRenderer.invoke('settings:save', s),
+  saveTree: (t) => ipcRenderer.invoke('tree:save', t),
+  loadSession: (id) => ipcRenderer.invoke('session:load', id),
+  saveSession: (d) => ipcRenderer.invoke('session:save', d),
+  deleteSession: (id) => ipcRenderer.invoke('session:delete', id),
+  chatStart: (req) => ipcRenderer.invoke('chat:start', req),
+  chatAbort: (id) => ipcRenderer.invoke('chat:abort', id),
+  onChatEvent: (cb) => {
+    const listener = (_e: IpcRendererEvent, ev: ChatEvent): void => cb(ev)
+    ipcRenderer.on('chat:event', listener)
+    return () => ipcRenderer.removeListener('chat:event', listener)
+  },
+  listModels: (p) => ipcRenderer.invoke('provider:listModels', p),
+  testProvider: (p, model) => ipcRenderer.invoke('provider:test', p, model),
+  setNativeTheme: (mode) => ipcRenderer.invoke('theme:set', mode),
+  setTitleBar: (opts) => ipcRenderer.invoke('titlebar:set', opts),
+  openDataDir: () => ipcRenderer.invoke('data:open'),
+  exportBackup: () => ipcRenderer.invoke('data:export'),
+  importBackup: () => ipcRenderer.invoke('data:import'),
+  openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  onFlushRequest: (cb) => {
+    ipcRenderer.on('app:flush', async () => {
+      try {
+        await cb()
+      } finally {
+        ipcRenderer.send('app:flushed')
+      }
+    })
+  }
+}
+
+contextBridge.exposeInMainWorld('api', api)

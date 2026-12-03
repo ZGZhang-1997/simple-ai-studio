@@ -1,0 +1,203 @@
+.markdown {
+  line-height: 1.7;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown .table-wrap,
+.markdown .code-block {
+  margin: 0.7em 0;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 1.2em 0 0.55em;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.markdown h1 {
+  font-size: 1.5em;
+}
+.markdown h2 {
+  font-size: 1.3em;
+}
+.markdown h3 {
+  font-size: 1.15em;
+}
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-size: 1em;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.6em;
+}
+.markdown li {
+  margin: 0.25em 0;
+}
+.markdown li > p {
+  margin: 0.3em 0;
+}
+.markdown li.task-list-item {
+  list-style: none;
+}
+.markdown li.task-list-item input {
+  margin: 0 0.4em 0 -1.4em;
+  vertical-align: middle;
+}
+.markdown a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.markdown a:hover {
+  text-decoration: underline;
+}
+.markdown blockquote {
+  padding: 0.1em 1em;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+}
+.markdown hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.2em 0;
+}
+.markdown img {
+  max-width: 100%;
+}
+.markdown :not(pre) > code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 0.3em;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+}
+.markdown .table-wrap {
+  overflow-x: auto;
+}
+.markdown table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border-strong);
+  padding: 0.4em 0.75em;
+  text-align: left;
+}
+.markdown th {
+  background: var(--bg-code);
+  font-weight: 600;
+}
+.markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2em 0;
+}
+
+.code-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-code);
+  overflow: hidden;
+}
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2rem;
+  padding: 0 0.3rem 0 0.8rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-3);
+}
+.code-lang {
+  font-family: var(--mono);
+}
+.code-block pre {
+  margin: 0;
+  padding: 0.75em 0.95em;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.88em;
+  line-height: 1.55;
+}
+.code-block pre code {
+  font-family: inherit;
+  background: none;
+}
+
+/* 代码高亮（highlight.js 类名，颜色随主题变化） */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword,
+.hljs-doctag,
+.hljs-template-tag,
+.hljs-type {
+  color: var(--hl-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-meta .hljs-string,
+.hljs-char.escape_ {
+  color: var(--hl-string);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-variable.constant_ {
+  color: var(--hl-number);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-title.class_,
+.hljs-section {
+  color: var(--hl-title);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-name,
+.hljs-tag {
+  color: var(--hl-attr);
+}
+.hljs-built_in,
+.hljs-params,
+.hljs-variable.language_ {
+  color: var(--hl-built);
+}
+.hljs-addition {
+  color: var(--success);
+}
+.hljs-deletion {
+  color: var(--danger);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}

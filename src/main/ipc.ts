@@ -1,0 +1,168 @@
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
+import { promises as fs } from 'node:fs'
+import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
+import type { ChatEvent, ChatRequest, ProviderConfig, SessionData, Settings, ThemeMode, Tree } from '@shared/types'
+import { getProvider } from './providers'
+import * as storage from './storage'
+
+const activeRequests = new Map<string, AbortController>()
+let appliedProxy = ''
+
+export async function applyProxy(settings: Settings): Promise<void> {
+  const { mode, url } = settings.proxy
+  appliedProxy = JSON.stringify(settings.proxy)
+  if (mode === 'direct') await session.defaultSession.setProxy({ mode: 'direct' })
+  else if (mode === 'custom' && url.trim()) {
+    await session.defaultSession.setProxy({ proxyRules: url.trim(), proxyBypassRules: '<local>' })
+  } else await session.defaultSession.setProxy({ mode: 'system' })
+  await session.defaultSession.closeAllConnections()
+}
+
+/** 系统窗口按钮（最小化/最大化/关闭）叠加在标签栏右侧：背景透明，高度与标签栏一致（减去 1px 底边线） */
+export function titleBarOverlay(fontSize: number, dark: boolean): Electron.TitleBarOverlayOptions {
+  return {
+    color: '#00000000',
+    symbolColor: dark ? '#e6e7ea' : '#1f2023',
+    height: Math.round(TAB_BAR_REM * fontSize) - 1
+  }
+}
+
+function friendlyError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e)
+  if (/ERR_PROXY_CONNECTION_FAILED/.test(msg)) return `代理连接失败，请检查 设置 → 模型服务 → 网络代理。(${msg})`
+  if (/ERR_CONNECTION_(TIMED_OUT|RESET|CLOSED|REFUSED)|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(msg)) {
+    return `网络连接失败，请检查网络或代理设置。(${msg})`
+  }
+  return msg
+}
+
+interface BackupFile {
+  format: 'simple-ai-studio-backup'
+  exportedAt: string
+  settings: unknown
+  tree: Tree
+  sessions: SessionData[]
+}
+
+export function registerIpc(): void {
+  ipcMain.handle('state:get', async () => ({
+    settings: await storage.loadSettings(),
+    tree: await storage.loadTree(),
+    dataDir: storage.getDataDir(),
+    version: app.getVersion()
+  }))
+
+  ipcMain.handle('settings:save', async (_e, settings: Settings) => {
+    const keysSaved = await storage.saveSettings(settings)
+    if (JSON.stringify(settings.proxy) !== appliedProxy) await applyProxy(settings)
+    return keysSaved
+  })
+  ipcMain.handle('tree:save', (_e, tree: Tree) => storage.saveTree(tree))
+  ipcMain.handle('session:load', (_e, id: string) => storage.loadSession(id))
+  ipcMain.handle('session:save', (_e, data: SessionData) => storage.saveSession(data))
+  ipcMain.handle('session:delete', (_e, id: string) => storage.deleteSession(id))
+
+  ipcMain.handle('chat:start', (e, req: ChatRequest) => {
+    const sender = e.sender
+    const controller = new AbortController()
+    activeRequests.set(req.requestId, controller)
+    const emit = (ev: ChatEvent): void => {
+      if (!sender.isDestroyed()) sender.send('chat:event', ev)
+    }
+    void (async () => {
+      try {
+        await getProvider(req.params.providerId).streamChat(req, emit, controller.signal)
+      } catch (err) {
+        if (controller.signal.aborted) emit({ requestId: req.requestId, type: 'done', aborted: true })
+        else emit({ requestId: req.requestId, type: 'error', message: friendlyError(err) })
+      } finally {
+        activeRequests.delete(req.requestId)
+      }
+    })()
+  })
+  ipcMain.handle('chat:abort', (_e, requestId: string) => {
+    activeRequests.get(requestId)?.abort()
+  })
+
+  ipcMain.handle('provider:listModels', async (_e, p: ProviderConfig) => {
+    try {
+      return await getProvider(p.id).listModels(p)
+    } catch (err) {
+      throw new Error(friendlyError(err))
+    }
+  })
+  ipcMain.handle('provider:test', async (_e, p: ProviderConfig, model: string) => {
+    try {
+      return await getProvider(p.id).test(p, model)
+    } catch (err) {
+      throw new Error(friendlyError(err))
+    }
+  })
+
+  ipcMain.handle('theme:set', (_e, mode: ThemeMode) => {
+    nativeTheme.themeSource = mode
+  })
+  ipcMain.handle('titlebar:set', (e, opts: { fontSize: number; dark: boolean }) => {
+    BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay(titleBarOverlay(opts.fontSize, opts.dark))
+  })
+  ipcMain.handle('data:open', () => shell.openPath(storage.getDataDir()))
+  ipcMain.handle('shell:openExternal', (_e, url: string) => {
+    if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
+  })
+
+  ipcMain.handle('data:export', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const stamp = new Date().toISOString().slice(0, 10)
+    const { canceled, filePath } = await dialog.showSaveDialog(win!, {
+      title: '导出备份',
+      defaultPath: `Simple-AI-Studio-备份-${stamp}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    })
+    if (canceled || !filePath) return null
+    const settings = await storage.loadSettings()
+    // 备份文件不包含 API Key
+    for (const p of Object.values(settings.providers)) p.apiKey = ''
+    const tree = await storage.loadTree()
+    const sessions: SessionData[] = []
+    for (const id of await storage.listSessionIds()) {
+      const s = await storage.loadSession(id)
+      if (s) sessions.push(s)
+    }
+    const backup: BackupFile = {
+      format: 'simple-ai-studio-backup',
+      exportedAt: new Date().toISOString(),
+      settings,
+      tree,
+      sessions
+    }
+    await fs.writeFile(filePath, JSON.stringify(backup), 'utf8')
+    return filePath
+  })
+
+  ipcMain.handle('data:import', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
+      title: '导入备份',
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile']
+    })
+    if (canceled || !filePaths[0]) return false
+    const backup = JSON.parse(await fs.readFile(filePaths[0], 'utf8')) as BackupFile
+    if (backup?.format !== 'simple-ai-studio-backup') throw new Error('不是有效的 Simple AI Studio 备份文件')
+
+    // 导入前先备份当前数据
+    await storage.backupDataDir('before-import')
+    const current = await storage.loadSettings()
+    const settings = normalizeSettings(backup.settings)
+    // 保留当前已配置的 API Key
+    for (const [id, p] of Object.entries(settings.providers)) {
+      if (!p.apiKey && current.providers[id]) p.apiKey = current.providers[id].apiKey
+    }
+    for (const id of await storage.listSessionIds()) await storage.deleteSession(id)
+    for (const s of backup.sessions ?? []) await storage.saveSession(s)
+    await storage.saveTree(normalizeTree(backup.tree))
+    await storage.saveSettings(settings)
+    await applyProxy(settings)
+    return true
+  })
+}

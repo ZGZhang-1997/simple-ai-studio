@@ -1,0 +1,64 @@
+import { useEffect } from 'react'
+import { Cpu, Database, Info, Palette, ScrollText, X } from 'lucide-react'
+import { useUi } from '../../store/uiStore'
+import ProviderSettings from './ProviderSettings'
+import PromptSettings from './PromptSettings'
+import AppearanceSettings from './AppearanceSettings'
+import DataSettings from './DataSettings'
+
+const PAGES = [
+  { id: 'provider', label: '模型服务', icon: Cpu, el: ProviderSettings },
+  { id: 'prompts', label: '系统提示词', icon: ScrollText, el: PromptSettings },
+  { id: 'appearance', label: '外观', icon: Palette, el: AppearanceSettings },
+  { id: 'data', label: '数据与关于', icon: Database, el: DataSettings }
+] as const
+
+export default function SettingsModal(): React.JSX.Element {
+  const page = useUi((s) => s.settingsPage)
+  const close = useUi((s) => s.closeSettings)
+  const current = PAGES.find((p) => p.id === page) ?? PAGES[0]
+  const Page = current.el
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !useUi.getState().dialog) close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
+
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="settings">
+        <nav className="settings-nav">
+          <div className="settings-nav-title">设置</div>
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              className={`settings-nav-item${p.id === current.id ? ' active' : ''}`}
+              onClick={() => useUi.setState({ settingsPage: p.id })}
+            >
+              <p.icon size="1.05em" />
+              <span>{p.label}</span>
+            </button>
+          ))}
+          <div className="spacer" />
+          <div className="settings-nav-foot">
+            <Info size="0.9em" /> 设置会自动保存
+          </div>
+        </nav>
+        <section className="settings-body">
+          <div className="settings-head">
+            <h2>{current.label}</h2>
+            <button className="icon-btn" onClick={close} title="关闭 (Esc)">
+              <X size="1.2em" />
+            </button>
+          </div>
+          <div className="settings-content">
+            <Page />
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}

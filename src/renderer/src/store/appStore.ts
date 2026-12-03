@@ -1,0 +1,741 @@
+import { create } from 'zustand'
+import { defaultParams, defaultSettings, defaultTree, mergeDefaults } from '@shared/defaults'
+import {
+  DEFAULT_SESSION_TITLE,
+  TEMP_SESSION_TITLE,
+  UNCATEGORIZED_ID,
+  type ChatEvent,
+  type ChatHistoryItem,
+  type ChatParams,
+  type Folder,
+  type SessionData,
+  type SessionMeta,
+  type Settings,
+  type TrashItem,
+  type TrashRetention,
+  type Tree,
+  type Turn
+} from '@shared/types'
+import { confirmDialog, showToast, useUi } from './uiStore'
+
+const api = window.api
+
+export const newId = (): string => crypto.randomUUID().replace(/-/g, '').slice(0, 20)
+
+interface StreamInfo {
+  requestId: string
+  sessionId: string
+  turnId: string
+}
+
+interface AppState {
+  ready: boolean
+  settings: Settings
+  tree: Tree
+  dataDir: string
+  version: string
+  /** 已加载到内存的会话内容 */
+  sessions: Record<string, SessionData>
+  /** 每个会话中处于展开状态的轮次（仅内存，不写盘；未列出的轮次为收起状态） */
+  expanded: Record<string, Record<string, boolean>>
+  /** 正在生成的请求，按会话 ID 索引 */
+  streams: Record<string, StreamInfo>
+}
+
+export const useApp = create<AppState>(() => ({
+  ready: false,
+  settings: defaultSettings(),
+  tree: defaultTree(),
+  dataDir: '',
+  version: '',
+  sessions: {},
+  expanded: {},
+  streams: {}
+}))
+
+const get = useApp.getState
+const set = useApp.setState
+
+// =====================================================================
+// 持久化（防抖写盘，关闭窗口前统一 flush）
+// =====================================================================
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+const pendingTasks = new Map<string, () => Promise<void>>()
+
+function schedule(key: string, task: () => Promise<void>, delay = 400): void {
+  clearTimeout(timers.get(key))
+  pendingTasks.set(key, task)
+  timers.set(
+    key,
+    setTimeout(() => {
+      timers.delete(key)
+      const t = pendingTasks.get(key)
+      pendingTasks.delete(key)
+      t?.().catch((e) => showToast(`保存失败：${(e as Error).message}`))
+    }, delay)
+  )
+}
+
+/** 上次提示加密失败时的 Key：未改动则不重复提示（切换标签等操作也会保存设置） */
+let warnedKeys = ''
+async function saveSettingsNow(): Promise<void> {
+  const { settings } = get()
+  const keys = JSON.stringify(Object.values(settings.providers).map((p) => p.apiKey))
+  if (await api.saveSettings(settings)) warnedKeys = ''
+  else if (keys !== warnedKeys) {
+    warnedKeys = keys
+    showToast('密钥加密失败')
+  }
+}
+const saveSettingsSoon = (): void => schedule('settings', saveSettingsNow)
+const saveTreeSoon = (): void => schedule('tree', () => api.saveTree(get().tree))
+function saveSessionSoon(id: string, delay = 400): void {
+  schedule(`session:${id}`, async () => {
+    const s = get().sessions[id]
+    if (s && get().tree.sessions.some((m) => m.id === id)) await api.saveSession(s)
+  }, delay)
+}
+
+/** 窗口关闭前调用：停止所有生成并保存全部数据 */
+export async function flushOnClose(): Promise<void> {
+  // 关闭程序时仍在生成的回复标记为已停止
+  for (const st of Object.values(get().streams)) {
+    flushDeltas()
+    patchTurn(st.sessionId, st.turnId, (m) => ({ ...m, status: 'stopped' }))
+    saveSessionSoon(st.sessionId)
+    void api.chatAbort(st.requestId)
+  }
+  await flushAll()
+}
+
+/** 立即执行所有待写盘任务 */
+export async function flushAll(): Promise<void> {
+  const tasks = [...pendingTasks.values()]
+  for (const t of timers.values()) clearTimeout(t)
+  timers.clear()
+  pendingTasks.clear()
+  await Promise.allSettled(tasks.map((t) => t()))
+}
+
+// =====================================================================
+// 初始化
+// =====================================================================
+export async function init(): Promise<void> {
+  const st = await api.getInitialState()
+  const settings = st.settings
+  const ids = new Set(st.tree.sessions.map((s) => s.id))
+  settings.ui.openTabs = settings.ui.openTabs.filter((id) => ids.has(id))
+  if (!settings.ui.activeTab || !settings.ui.openTabs.includes(settings.ui.activeTab)) {
+    settings.ui.activeTab = settings.ui.openTabs[0] ?? null
+  }
+  const sessions: Record<string, SessionData> = {}
+  await Promise.all(
+    settings.ui.openTabs.map(async (id) => {
+      sessions[id] = normalizeSession(await api.loadSession(id), id, settings)
+    })
+  )
+  set({ ready: true, settings, tree: st.tree, dataDir: st.dataDir, version: st.version, sessions })
+  api.onChatEvent(handleChatEvent)
+  api.onFlushRequest(flushOnClose)
+  // 清除回收站中超过保存时间的内容：启动时一次，之后每小时检查
+  void purgeExpiredTrash()
+  setInterval(() => void purgeExpiredTrash(), 3600_000)
+}
+
+/** 内容文件缺失或损坏的会话：显示为空，但不能当作空会话自动删除 */
+const unreadable = new Set<string>()
+
+function normalizeSession(data: SessionData | null, id: string, settings: Settings): SessionData {
+  if (data) unreadable.delete(id)
+  else unreadable.add(id)
+  if (!data) return { id, params: { ...settings.defaultParams }, turns: [] }
+  return { ...data, id, params: mergeDefaults(defaultParams(), data.params), turns: data.turns ?? [] }
+}
+
+// =====================================================================
+// 设置
+// =====================================================================
+export function updateSettings(fn: (s: Settings) => Settings): void {
+  set({ settings: fn(get().settings) })
+  saveSettingsSoon()
+}
+
+function updateUi(patch: Partial<Settings['ui']>): void {
+  updateSettings((s) => ({ ...s, ui: { ...s.ui, ...patch } }))
+}
+
+// =====================================================================
+// 标签页
+// =====================================================================
+export async function openTab(id: string): Promise<void> {
+  const { settings, sessions } = get()
+  if (settings.ui.openTabs.includes(id)) {
+    updateUi({ activeTab: id })
+    return
+  }
+  let data = sessions[id]
+  if (!data) data = normalizeSession(await api.loadSession(id), id, get().settings)
+  set((s) => ({
+    sessions: { ...s.sessions, [id]: data },
+    // 新打开的会话：所有轮次均为收起状态
+    expanded: { ...s.expanded, [id]: {} }
+  }))
+  const ui = get().settings.ui
+  if (!ui.openTabs.includes(id)) updateUi({ openTabs: [...ui.openTabs, id], activeTab: id })
+  else updateUi({ activeTab: id })
+}
+
+/** 没有任何对话的会话（内容文件缺失或损坏的不算） */
+const isEmptySession = (id: string): boolean => get().sessions[id]?.turns.length === 0 && !unreadable.has(id)
+
+/**
+ * 用户关闭标签页（可一次关闭多个）。
+ * 有内容的临时会话确认后移入回收站，取消则所有标签都不关闭；空会话直接删除。
+ */
+export async function closeTabs(ids: string[]): Promise<void> {
+  // 对话框打开时忽略快捷键触发的关闭，否则会覆盖正在等待的确认框
+  if (useUi.getState().dialog) return
+  const temps = get().tree.sessions.filter((m) => m.temporary && ids.includes(m.id) && !isEmptySession(m.id))
+  if (temps.length) {
+    const message = temps.length === 1 ? `临时会话「${temps[0].title}」` : `共 ${temps.length} 个临时会话`
+    if (!(await confirmDialog('对话将送入回收站', message))) return
+  }
+  for (const id of ids) {
+    if (temps.some((m) => m.id === id)) trashSession(id)
+    else closeTab(id)
+  }
+}
+
+/** 关闭单个标签页；没有任何对话的会话同时直接删除（不进回收站） */
+function closeTab(id: string): void {
+  const empty = isEmptySession(id)
+  // 先移出目录树，这样 releaseTab 触发的待写盘任务会跳过该会话
+  if (empty) updateTree((t) => ({ ...t, sessions: t.sessions.filter((s) => s.id !== id) }))
+  releaseTab(id)
+  if (empty) {
+    // 先保存目录树再删文件，理由同 purgeTrash
+    void api
+      .saveTree(get().tree)
+      .then(() => api.deleteSession(id))
+      .catch((e) => showToast(`删除空会话失败：${(e as Error).message}`))
+  }
+}
+
+/** 关闭标签页并释放内存，不删除会话 */
+function releaseTab(id: string): void {
+  const ui = get().settings.ui
+  const idx = ui.openTabs.indexOf(id)
+  if (idx < 0) return
+  const openTabs = ui.openTabs.filter((t) => t !== id)
+  let activeTab = ui.activeTab
+  if (activeTab === id) activeTab = openTabs[Math.min(idx, openTabs.length - 1)] ?? null
+  updateUi({ openTabs, activeTab })
+  // 未在生成中的会话从内存中释放（生成中的保留到完成后写盘）
+  if (!get().streams[id]) {
+    const pending = pendingTasks.get(`session:${id}`)
+    if (pending) {
+      clearTimeout(timers.get(`session:${id}`))
+      timers.delete(`session:${id}`)
+      pendingTasks.delete(`session:${id}`)
+      void pending()
+    }
+    set((s) => {
+      const sessions = { ...s.sessions }
+      delete sessions[id]
+      return { sessions }
+    })
+  }
+}
+
+export function moveTab(id: string, beforeId: string | null): void {
+  const tabs = get().settings.ui.openTabs.filter((t) => t !== id)
+  const i = beforeId ? tabs.indexOf(beforeId) : -1
+  if (i < 0) tabs.push(id)
+  else tabs.splice(i, 0, id)
+  updateUi({ openTabs: tabs })
+}
+
+export function setSidebarWidth(w: number): void {
+  updateUi({ sidebarWidth: Math.round(Math.min(520, Math.max(180, w))) })
+}
+
+// =====================================================================
+// 目录树
+// =====================================================================
+function updateTree(fn: (t: Tree) => Tree): void {
+  set({ tree: fn(get().tree) })
+  saveTreeSoon()
+}
+
+function touchMeta(id: string, patch: Partial<SessionMeta>): void {
+  updateTree((t) => ({ ...t, sessions: t.sessions.map((m) => (m.id === id ? { ...m, ...patch } : m)) }))
+}
+
+export function expandFolder(id: string): void {
+  const c = get().settings.ui.collapsedFolders
+  if (c.includes(id)) updateUi({ collapsedFolders: c.filter((f) => f !== id) })
+}
+
+export function toggleFolder(id: string): void {
+  const c = get().settings.ui.collapsedFolders
+  updateUi({ collapsedFolders: c.includes(id) ? c.filter((f) => f !== id) : [...c, id] })
+}
+
+/** 距上次按键超过该时间，再按视为第一次按 */
+const FOLD_CYCLE_RESET_MS = 10_000
+let foldCycle = { level: 0, at: -Infinity }
+
+/** 依次：全部折叠 → 展开第一层 → 展开前两层 → … → 全部展开 → 全部折叠 */
+export function cycleFolderLevels(): void {
+  const { tree } = get()
+  const depths = tree.folders.map((f) => ({ id: f.id, depth: ancestorChain(tree, f.id).length }))
+  const maxDepth = Math.max(...depths.map((d) => d.depth))
+  const now = performance.now()
+  let level = now - foldCycle.at > FOLD_CYCLE_RESET_MS ? 0 : foldCycle.level + 1
+  if (level > maxDepth) level = 0
+  foldCycle = { level, at: now }
+  updateUi({ collapsedFolders: depths.filter((d) => d.depth > level).map((d) => d.id) })
+}
+
+export async function createSession(folderId: string = UNCATEGORIZED_ID, temporary = false): Promise<string> {
+  const id = newId()
+  const now = Date.now()
+  const meta: SessionMeta = { id, title: DEFAULT_SESSION_TITLE, folderId, createdAt: now, updatedAt: now }
+  if (temporary) Object.assign(meta, { title: TEMP_SESSION_TITLE, temporary })
+  const data: SessionData = { id, params: { ...get().settings.defaultParams }, turns: [] }
+  updateTree((t) => ({ ...t, sessions: [...t.sessions, meta] }))
+  set((s) => ({ sessions: { ...s.sessions, [id]: data } }))
+  expandFolder(folderId)
+  await api.saveSession(data)
+  await openTab(id)
+  return id
+}
+
+export function createFolder(parentId: string | null, name = '新建文件夹'): string {
+  const id = newId()
+  const folder: Folder = { id, name, parentId, createdAt: Date.now() }
+  updateTree((t) => ({ ...t, folders: [...t.folders, folder] }))
+  if (parentId) expandFolder(parentId)
+  return id
+}
+
+/**
+ * 「新建文件夹」按钮的目标位置：选中的文件夹；以下情况为最外层：
+ * 未选中文件夹、选中「未分类」（不能有子文件夹）、选中项因上级折叠而看不见。
+ */
+export function newFolderParent(selectedFolderId: string | null): string | null {
+  const { tree, settings } = get()
+  if (!selectedFolderId || selectedFolderId === UNCATEGORIZED_ID) return null
+  const [self, ...parents] = ancestorChain(tree, selectedFolderId)
+  if (!self || parents.some((f) => settings.ui.collapsedFolders.includes(f.id))) return null
+  return self.id
+}
+
+export function renameFolder(id: string, name: string): void {
+  if (id === UNCATEGORIZED_ID || !name.trim()) return
+  updateTree((t) => ({ ...t, folders: t.folders.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)) }))
+}
+
+export function renameSession(id: string, title: string): void {
+  if (!title.trim()) return
+  touchMeta(id, { title: title.trim() })
+}
+
+/** 返回文件夹及其所有子孙文件夹的 ID */
+export function descendantFolderIds(tree: Tree, id: string): Set<string> {
+  const out = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const f of tree.folders) {
+      if (f.parentId && out.has(f.parentId) && !out.has(f.id)) {
+        out.add(f.id)
+        grew = true
+      }
+    }
+  }
+  return out
+}
+
+// =====================================================================
+// 删除与回收站
+// =====================================================================
+
+/** 从 folderId 开始向上的文件夹链（直接上级在前） */
+function ancestorChain(tree: Tree, folderId: string | null): Folder[] {
+  const byId = new Map(tree.folders.map((f) => [f.id, f]))
+  const chain: Folder[] = []
+  let cur = folderId ? byId.get(folderId) : undefined
+  while (cur && !chain.includes(cur)) {
+    chain.push(cur)
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined
+  }
+  return chain
+}
+
+/** 结束会话的一切活动并写盘：中止生成（保留已生成的部分）、关闭标签、释放内存 */
+function retireSession(id: string): void {
+  const st = get().streams[id]
+  if (st) {
+    flushDeltas()
+    requests.delete(st.requestId)
+    patchTurn(id, st.turnId, (m) => ({ ...m, status: 'stopped', finishedAt: Date.now() }))
+    set((s) => {
+      const streams = { ...s.streams }
+      delete streams[id]
+      return { streams }
+    })
+    void api.chatAbort(st.requestId)
+    saveSessionSoon(id)
+  }
+  releaseTab(id)
+  // 标签已关闭但仍在后台生成的会话：releaseTab 不会处理，这里补上写盘与释放
+  if (get().sessions[id]) {
+    void pendingTasks.get(`session:${id}`)?.()
+    set((s) => {
+      const sessions = { ...s.sessions }
+      delete sessions[id]
+      return { sessions }
+    })
+  }
+  clearTimeout(timers.get(`session:${id}`))
+  timers.delete(`session:${id}`)
+  pendingTasks.delete(`session:${id}`)
+}
+
+/** 把会话移入回收站 */
+export function trashSession(id: string): void {
+  const meta = get().tree.sessions.find((s) => s.id === id)
+  if (!meta) return
+  retireSession(id)
+  updateTree((t) => {
+    const m = t.sessions.find((s) => s.id === id) ?? meta
+    const item: TrashItem = {
+      id: newId(),
+      kind: 'session',
+      name: m.title,
+      deletedAt: Date.now(),
+      ancestors: ancestorChain(t, m.folderId),
+      folders: [],
+      sessions: [m]
+    }
+    return { ...t, sessions: t.sessions.filter((s) => s.id !== id), trash: [item, ...t.trash] }
+  })
+  showToast(`已将「${meta.title}」移到回收站`)
+}
+
+/** 把文件夹连同其子文件夹和会话作为一个整体移入回收站 */
+export function trashFolder(id: string): void {
+  if (id === UNCATEGORIZED_ID) {
+    showToast('「未分类」是固定文件夹，不能删除')
+    return
+  }
+  const folder = get().tree.folders.find((f) => f.id === id)
+  if (!folder) return
+  const ids = descendantFolderIds(get().tree, id)
+  for (const s of get().tree.sessions.filter((x) => ids.has(x.folderId))) retireSession(s.id)
+  updateTree((t) => {
+    const item: TrashItem = {
+      id: newId(),
+      kind: 'folder',
+      name: folder.name,
+      deletedAt: Date.now(),
+      ancestors: ancestorChain(t, folder.parentId),
+      folders: [folder, ...t.folders.filter((f) => ids.has(f.id) && f.id !== id)],
+      sessions: t.sessions.filter((s) => ids.has(s.folderId))
+    }
+    return {
+      ...t,
+      folders: t.folders.filter((f) => !ids.has(f.id)),
+      sessions: t.sessions.filter((s) => !ids.has(s.folderId)),
+      trash: [item, ...t.trash]
+    }
+  })
+  showToast(`已将文件夹「${folder.name}」移到回收站`)
+}
+
+/**
+ * 还原到原位置；原来的上级文件夹若已不存在则重新创建（与 Windows 回收站一致）。
+ * 还原说明用户想保留，临时会话因此变为普通会话。
+ */
+export function restoreTrash(itemIds: string[]): void {
+  const wanted = new Set(itemIds)
+  updateTree((t) => {
+    const folders = [...t.folders]
+    const sessions = [...t.sessions]
+    const folderIds = new Set(folders.map((f) => f.id))
+    const sessionIds = new Set(sessions.map((s) => s.id))
+    const addFolder = (f: Folder): void => {
+      if (folderIds.has(f.id)) return
+      folderIds.add(f.id)
+      folders.push(f)
+    }
+    for (const item of t.trash) {
+      if (!wanted.has(item.id)) continue
+      // 只重建缺失的那一段上级；遇到仍存在的文件夹就挂在它下面
+      for (const f of item.ancestors) {
+        if (folderIds.has(f.id)) break
+        addFolder(f)
+      }
+      item.folders.forEach(addFolder)
+      for (const { temporary: _t, ...s } of item.sessions) {
+        if (sessionIds.has(s.id)) continue
+        sessionIds.add(s.id)
+        sessions.push(folderIds.has(s.folderId) ? s : { ...s, folderId: UNCATEGORIZED_ID })
+      }
+    }
+    return { ...t, folders, sessions, trash: t.trash.filter((i) => !wanted.has(i.id)) }
+  })
+}
+
+/** 彻底删除回收站中的项目（不可恢复） */
+export async function purgeTrash(itemIds: string[]): Promise<void> {
+  const wanted = new Set(itemIds)
+  const removed = get().tree.trash.filter((i) => wanted.has(i.id))
+  if (!removed.length) return
+  updateTree((t) => ({ ...t, trash: t.trash.filter((i) => !wanted.has(i.id)) }))
+  // 先保存目录树再删文件：中途退出最多留下无用文件，不会出现指向空内容的会话
+  await api.saveTree(get().tree)
+  const { sessions, trash } = get().tree
+  const inUse = new Set([...sessions, ...trash.flatMap((i) => i.sessions)].map((s) => s.id))
+  for (const s of removed.flatMap((i) => i.sessions)) {
+    if (!inUse.has(s.id)) await api.deleteSession(s.id)
+  }
+}
+
+export const RETENTION_OPTIONS: { value: TrashRetention; label: string }[] = [
+  { value: '1w', label: '一周' },
+  { value: '1m', label: '一个月' },
+  { value: '3m', label: '三个月' },
+  { value: '6m', label: '半年' },
+  { value: '1y', label: '一年' },
+  { value: 'never', label: '不自动清除' }
+]
+
+/** 到期时间；null 表示不自动清除 */
+export function trashExpiry(deletedAt: number, retention: TrashRetention): number | null {
+  const d = new Date(deletedAt)
+  if (retention === '1w') d.setDate(d.getDate() + 7)
+  else if (retention === '1m') d.setMonth(d.getMonth() + 1)
+  else if (retention === '3m') d.setMonth(d.getMonth() + 3)
+  else if (retention === '6m') d.setMonth(d.getMonth() + 6)
+  else if (retention === '1y') d.setFullYear(d.getFullYear() + 1)
+  else return null
+  return d.getTime()
+}
+
+export function expiredTrash(retention: TrashRetention): TrashItem[] {
+  const now = Date.now()
+  return get().tree.trash.filter((i) => {
+    const t = trashExpiry(i.deletedAt, retention)
+    return t !== null && t <= now
+  })
+}
+
+export async function purgeExpiredTrash(): Promise<void> {
+  await purgeTrash(expiredTrash(get().settings.trash.retention).map((i) => i.id)).catch((e) =>
+    showToast(`清理回收站失败：${(e as Error).message}`)
+  )
+}
+
+export function moveSession(id: string, folderId: string): void {
+  touchMeta(id, { folderId })
+  expandFolder(folderId)
+}
+
+export function moveFolder(id: string, parentId: string | null): boolean {
+  if (id === UNCATEGORIZED_ID || parentId === UNCATEGORIZED_ID) return false
+  const tree = get().tree
+  if (parentId && descendantFolderIds(tree, id).has(parentId)) return false
+  updateTree((t) => ({ ...t, folders: t.folders.map((f) => (f.id === id ? { ...f, parentId } : f)) }))
+  if (parentId) expandFolder(parentId)
+  return true
+}
+
+// =====================================================================
+// 会话内容
+// =====================================================================
+function updateSession(id: string, fn: (s: SessionData) => SessionData): void {
+  const cur = get().sessions[id]
+  if (!cur) return
+  set((s) => ({ sessions: { ...s.sessions, [id]: fn(cur) } }))
+}
+
+function patchTurn(sessionId: string, turnId: string, fn: (m: Turn['model']) => Turn['model']): void {
+  updateSession(sessionId, (s) => ({
+    ...s,
+    turns: s.turns.map((t) => (t.id === turnId ? { ...t, model: fn(t.model) } : t))
+  }))
+}
+
+export function updateParams(sessionId: string, patch: Partial<ChatParams>): void {
+  updateSession(sessionId, (s) => ({ ...s, params: { ...s.params, ...patch } }))
+  saveSessionSoon(sessionId)
+}
+
+export function toggleTurn(sessionId: string, turnId: string): void {
+  set((s) => {
+    const cur = { ...(s.expanded[sessionId] ?? {}) }
+    if (cur[turnId]) delete cur[turnId]
+    else cur[turnId] = true
+    return { expanded: { ...s.expanded, [sessionId]: cur } }
+  })
+}
+
+export function setAllTurns(sessionId: string, expand: boolean): void {
+  const s = get().sessions[sessionId]
+  if (!s) return
+  const map: Record<string, boolean> = {}
+  if (expand) for (const t of s.turns) map[t.id] = true
+  set((st) => ({ expanded: { ...st.expanded, [sessionId]: map } }))
+}
+
+export function deleteTurn(sessionId: string, turnId: string): void {
+  const st = get().streams[sessionId]
+  if (st?.turnId === turnId) return
+  updateSession(sessionId, (s) => ({ ...s, turns: s.turns.filter((t) => t.id !== turnId) }))
+  saveSessionSoon(sessionId)
+}
+
+function makeTitle(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 24 ? `${line.slice(0, 24)}…` : line || DEFAULT_SESSION_TITLE
+}
+
+export async function sendMessage(sessionId: string, text: string): Promise<void> {
+  const s = get().sessions[sessionId]
+  if (!s || get().streams[sessionId] || !text.trim()) return
+  const now = Date.now()
+  const turn: Turn = {
+    id: newId(),
+    user: { text, createdAt: now },
+    model: { text: '', modelId: s.params.model, status: 'streaming' }
+  }
+  updateSession(sessionId, (x) => ({ ...x, turns: [...x.turns, turn] }))
+  // 新一轮开始：之前的轮次全部收起，只展开当前轮
+  set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turn.id]: true } } }))
+
+  const meta = get().tree.sessions.find((m) => m.id === sessionId)
+  const patch: Partial<SessionMeta> = { updatedAt: now }
+  const untitled = meta?.title === (meta?.temporary ? TEMP_SESSION_TITLE : DEFAULT_SESSION_TITLE)
+  if (meta && untitled && s.turns.length === 0) patch.title = makeTitle(text)
+  touchMeta(sessionId, patch)
+  saveSessionSoon(sessionId, 0)
+  startStream(sessionId, turn.id)
+}
+
+export function regenerate(sessionId: string, turnId: string): void {
+  const s = get().sessions[sessionId]
+  if (!s || get().streams[sessionId]) return
+  patchTurn(sessionId, turnId, () => ({ text: '', modelId: s.params.model, status: 'streaming' }))
+  set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turnId]: true } } }))
+  touchMeta(sessionId, { updatedAt: Date.now() })
+  startStream(sessionId, turnId)
+}
+
+export function stopGeneration(sessionId: string): void {
+  const st = get().streams[sessionId]
+  if (st) void api.chatAbort(st.requestId)
+}
+
+function startStream(sessionId: string, turnId: string): void {
+  const { settings } = get()
+  const s = get().sessions[sessionId]
+  const idx = s.turns.findIndex((t) => t.id === turnId)
+  const history: ChatHistoryItem[] = []
+  for (const t of s.turns.slice(0, idx)) {
+    if ((t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim()) {
+      history.push({ role: 'user', text: t.user.text }, { role: 'model', text: t.model.text })
+    }
+  }
+  history.push({ role: 'user', text: s.turns[idx].user.text })
+
+  const provider = settings.providers[s.params.providerId]
+  const prompt = settings.systemPrompts.find((p) => p.id === s.params.systemPromptId)
+  const requestId = newId()
+  const info: StreamInfo = { requestId, sessionId, turnId }
+  requests.set(requestId, info)
+  set((st) => ({ streams: { ...st.streams, [sessionId]: info } }))
+
+  if (!provider) {
+    handleChatEvent({ requestId, type: 'error', message: `未找到模型服务商：${s.params.providerId}` })
+    return
+  }
+  api
+    .chatStart({ requestId, provider, params: s.params, systemInstruction: prompt?.content ?? null, history })
+    .catch((e) => handleChatEvent({ requestId, type: 'error', message: (e as Error).message }))
+}
+
+// ---------- 流式事件处理（requestAnimationFrame 合并更新） ----------
+const requests = new Map<string, StreamInfo>()
+const deltaBuf = new Map<string, { text: string; thought: string }>()
+let rafId = 0
+
+function flushDeltas(): void {
+  cancelAnimationFrame(rafId)
+  rafId = 0
+  for (const [requestId, d] of deltaBuf) {
+    const info = requests.get(requestId)
+    if (!info) continue
+    patchTurn(info.sessionId, info.turnId, (m) => ({
+      ...m,
+      text: m.text + d.text,
+      thoughts: d.thought ? (m.thoughts ?? '') + d.thought : m.thoughts
+    }))
+  }
+  deltaBuf.clear()
+}
+
+function finishRequest(requestId: string, fn: (m: Turn['model']) => Turn['model']): void {
+  flushDeltas()
+  const info = requests.get(requestId)
+  if (!info) return
+  requests.delete(requestId)
+  patchTurn(info.sessionId, info.turnId, (m) => ({ ...fn(m), finishedAt: Date.now() }))
+  set((st) => {
+    const streams = { ...st.streams }
+    if (streams[info.sessionId]?.requestId === requestId) delete streams[info.sessionId]
+    return { streams }
+  })
+  touchMeta(info.sessionId, { updatedAt: Date.now() })
+  if (get().tree.sessions.some((m) => m.id === info.sessionId)) {
+    saveSessionSoon(info.sessionId, 0)
+  }
+  // 标签已关闭的会话在保存后从内存释放
+  if (!get().settings.ui.openTabs.includes(info.sessionId)) {
+    const data = get().sessions[info.sessionId]
+    if (data) void api.saveSession(data).catch(() => undefined)
+    set((st) => {
+      const sessions = { ...st.sessions }
+      delete sessions[info.sessionId]
+      return { sessions }
+    })
+  }
+}
+
+function handleChatEvent(e: ChatEvent): void {
+  if (!requests.has(e.requestId)) return
+  if (e.type === 'delta') {
+    const d = deltaBuf.get(e.requestId) ?? { text: '', thought: '' }
+    d.text += e.text ?? ''
+    d.thought += e.thought ?? ''
+    deltaBuf.set(e.requestId, d)
+    if (!rafId) rafId = requestAnimationFrame(flushDeltas)
+  } else if (e.type === 'done') {
+    finishRequest(e.requestId, (m) => ({
+      ...m,
+      status: e.aborted ? 'stopped' : 'done',
+      usage: e.usage ?? m.usage,
+      sources: e.sources?.length ? e.sources : m.sources,
+      finishReason: e.finishReason
+    }))
+  } else {
+    finishRequest(e.requestId, (m) => ({ ...m, status: 'error', error: e.message }))
+  }
+}
+
+// =====================================================================
+// 选择器
+// =====================================================================
+export const enabledModels = (settings: Settings, providerId: string): { id: string; name: string }[] =>
+  (settings.providers[providerId]?.models ?? []).filter((m) => m.enabled)
