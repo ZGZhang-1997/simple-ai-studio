@@ -1,6 +1,6 @@
 import { net } from 'electron'
 import { PROVIDERS } from '@shared/providers'
-import type { ChatRequest, ProviderConfig, Usage } from '@shared/types'
+import type { ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -9,14 +9,18 @@ function apiBase(config: ProviderConfig): string {
 }
 
 function headers(config: ProviderConfig): Record<string, string> {
-  if (!config.apiKey.trim()) throw new Error('尚未配置 DeepSeek API Key，请在 设置 → 模型配置 中填写')
+  if (!config.apiKey.trim()) throw new Error('尚未配置 DeepSeek API Key，请在 设置 → 模型api配置 中填写')
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey.trim()}` }
 }
 
 function buildBody(req: ChatRequest): Record<string, unknown> {
   const { params } = req
-  // 未使用工具调用时，多轮对话不需要回传 reasoning_content
-  const messages = req.history.map((h) => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text }))
+  // 多轮对话不需要回传 reasoning_content，但需原样回传 server_tool_calls 才能保留读过的网页
+  const messages: Record<string, unknown>[] = req.history.map((h) =>
+    h.role === 'model'
+      ? { role: 'assistant', content: h.text, ...(h.toolCalls ? { server_tool_calls: h.toolCalls } : {}) }
+      : { role: 'user', content: h.text }
+  )
   if (req.systemInstruction?.trim()) messages.unshift({ role: 'system', content: req.systemInstruction })
 
   const body: Record<string, unknown> = {
@@ -25,18 +29,29 @@ function buildBody(req: ChatRequest): Record<string, unknown> {
     stream: true,
     stream_options: { include_usage: true }
   }
-  if (params.temperature != null) body.temperature = params.temperature
-  if (params.topP != null) body.top_p = params.topP
-  if (params.maxOutputTokens != null) body.max_tokens = params.maxOutputTokens
-  if (params.reasoningEffort) body.reasoning_effort = params.reasoningEffort
-  const stops = params.stopSequences.filter((s) => s.length > 0)
-  if (stops.length) body.stop = stops
+  // 由 DeepSeek 服务端执行，一次请求内完成
+  const tools: { type: string }[] = []
+  if (params.webSearch) tools.push({ type: 'deepseek_web_search' })
+  if (params.readUrl) tools.push({ type: 'deepseek_read_url' })
+  if (tools.length) body.tools = tools
   return body
+}
+
+interface ToolAction {
+  queries?: string[]
+  url?: string
 }
 
 interface DeepSeekChunk {
   choices?: {
-    delta?: { content?: string | null; reasoning_content?: string | null }
+    delta?: {
+      content?: string | null
+      reasoning_content?: string | null
+      /** 以下两项只在最后一个片段中出现 */
+      server_tool_calls?: unknown[] | null
+      annotations?: { url_citation?: { url?: string; title?: string } }[] | null
+    }
+    server_tool_event?: { type?: string; call?: { action?: ToolAction } } | null
     message?: { content?: string | null }
     finish_reason?: string | null
   }[]
@@ -56,6 +71,13 @@ const ABNORMAL_FINISH: Record<string, string> = {
   aborted: '生成被服务端中止'
 }
 
+/** 搜索和读网页的进度，显示在思考过程中 */
+function actionText(a: ToolAction | undefined): string {
+  if (a?.queries?.length) return `\n\n[联网搜索] ${a.queries.join('；')}\n\n`
+  if (a?.url) return `\n\n[读取网页] ${a.url}\n\n`
+  return ''
+}
+
 export const deepseekProvider: ChatProvider = {
   id: 'deepseek',
 
@@ -67,7 +89,7 @@ export const deepseekProvider: ChatProvider = {
   },
 
   async streamChat(req: ChatRequest, emit: EmitFn, signal: AbortSignal) {
-    const { requestId, provider, params } = req
+    const { requestId, provider } = req
     const res = await net.fetch(`${apiBase(provider)}/chat/completions`, {
       method: 'POST',
       headers: headers(provider),
@@ -78,6 +100,8 @@ export const deepseekProvider: ChatProvider = {
 
     let usage: Usage | undefined
     let finishReason: string | undefined
+    let toolCalls: unknown
+    const sources = new Map<string, Source>()
     let gotText = false
 
     await readSse(res.body, (data) => {
@@ -92,7 +116,15 @@ export const deepseekProvider: ChatProvider = {
       const choice = chunk.choices?.[0]
       const thought = choice?.delta?.reasoning_content
       const text = choice?.delta?.content
-      if (thought && params.includeThoughts) emit({ requestId, type: 'delta', thought })
+      if (thought) emit({ requestId, type: 'delta', thought })
+      if (choice?.server_tool_event?.type === 'call_started') {
+        const progress = actionText(choice.server_tool_event.call?.action)
+        if (progress) emit({ requestId, type: 'delta', thought: progress })
+      }
+      if (choice?.delta?.server_tool_calls?.length) toolCalls = choice.delta.server_tool_calls
+      for (const { url_citation: c } of choice?.delta?.annotations ?? []) {
+        if (c?.url) sources.set(c.url, { uri: c.url, title: c.title || c.url })
+      }
       if (text) {
         gotText = true
         emit({ requestId, type: 'delta', text })
@@ -115,11 +147,11 @@ export const deepseekProvider: ChatProvider = {
     if (!gotText && finishReason !== 'stop') {
       throw new Error(
         finishReason === 'length'
-          ? '模型未返回内容：思考过程已用完最大输出 Tokens，请调大该参数或降低思考强度'
+          ? '模型未返回内容：思考过程已达到输出长度上限'
           : `模型未返回内容（结束原因：${finishReason ?? '连接提前中断'}）`
       )
     }
-    emit({ requestId, type: 'done', usage, finishReason })
+    emit({ requestId, type: 'done', usage, finishReason, toolCalls, sources: [...sources.values()] })
   },
 
   async test(config, model) {

@@ -14,10 +14,10 @@
   - 新一轮开始生成时，之前的轮次自动收起，只显示提问（过长时省略）和「展开」按钮；
   - 打开历史会话时，所有轮次默认收起。
   - 文字区域和发送框与左右边界保持固定距离，宽度随窗口和侧边栏变化。
-- **调用参数**：模型、系统提示词，以及所选厂商支持的参数，每个会话单独保存。模型下拉框按厂商分组，列出已填写 API Key 的厂商的模型；换到其他厂商时，调用参数改用该厂商的默认参数。
-  - Gemini：Temperature / Top P / Top K / 最大输出 / 思考预算 / 思考等级 / 显示思考过程 / Google 搜索 / URL 上下文 / Presence & Frequency Penalty / Seed / 停止序列；
-  - DeepSeek：Temperature / Top P / 最大输出 / 思考强度 / 显示思考过程 / 停止序列。
-- **设置**（左下角，Ctrl+,）：模型配置（顶部选择厂商，分别配置 API Key、API 地址、测试连接、模型列表、默认调用参数；新会话默认模型和网络代理为所有厂商通用）、系统提示词管理、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份）。
+- **模型设置**：模型、系统提示词和以下设置，每个会话单独保存；新会话沿用上一次关闭的会话页面（退出程序时为当前页面）。模型下拉框按厂商分组，列出已填写 API Key 的厂商的模型。其余参数一律不传，使用模型默认值。
+  - Gemini：代码执行、Google 搜索、URL 上下文的开关，思考等级（模型默认的等级标有「（默认）」）；
+  - DeepSeek：联网搜索、读链接的开关（官方文档只说明 `deepseek-flash` 支持）。
+- **设置**（左下角，Ctrl+,）：模型api配置（顶部选择厂商，分别配置 API Key、API 地址、测试连接、模型列表）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、系统提示词管理、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份）。
 
 ## 开发
 
@@ -54,4 +54,7 @@ npm run dist       # 打包免安装压缩包 → dist/Simple-AI-Studio-<版本>
 
 1. 在 `src/main/providers/` 下新建实现 `ChatProvider` 接口（`listModels` / `streamChat` / `test`）的文件；
 2. 在 `src/main/providers/index.ts` 中注册；
-3. 在 `src/shared/providers.ts` 的 `PROVIDERS` 中加入默认配置、界面文案和支持的调用参数。
+3. 在 `src/shared/providers.ts` 的 `PROVIDERS` 中加入默认配置和界面文案；
+4. 在 `src/renderer/src/components/Chat/ParamsPanel.tsx` 中加入该厂商的设置项。
+
+Gemini 出新模型时，在 `src/shared/providers.ts` 的 `THINKING` 中补充其思考等级和默认等级（接口不提供这些信息）；未补充的模型显示通用等级。

@@ -1,14 +1,24 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
 import { promises as fs } from 'node:fs'
 import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
-import type { ChatEvent, ChatRequest, ProviderConfig, SessionData, Settings, ThemeMode, Tree } from '@shared/types'
+import type {
+  ChatEvent,
+  ChatRequest,
+  NetworkTarget,
+  ProviderConfig,
+  SessionData,
+  Settings,
+  ThemeMode,
+  Tree
+} from '@shared/types'
+import { testNetwork } from './network'
 import { getProvider } from './providers'
 import * as storage from './storage'
 
 const activeRequests = new Map<string, AbortController>()
 let appliedProxy = ''
 
-export async function applyProxy(settings: Settings): Promise<void> {
+export async function applyProxy(settings: Pick<Settings, 'proxy'>): Promise<void> {
   const { mode, url } = settings.proxy
   appliedProxy = JSON.stringify(settings.proxy)
   if (mode === 'direct') await session.defaultSession.setProxy({ mode: 'direct' })
@@ -29,7 +39,7 @@ export function titleBarOverlay(fontSize: number, dark: boolean): Electron.Title
 
 function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
-  if (/ERR_PROXY_CONNECTION_FAILED/.test(msg)) return `代理连接失败，请检查 设置 → 模型配置 → 网络代理。(${msg})`
+  if (/ERR_PROXY_CONNECTION_FAILED/.test(msg)) return `代理连接失败，请检查 设置 → 网络环境。(${msg})`
   if (/ERR_CONNECTION_(TIMED_OUT|RESET|CLOSED|REFUSED)|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(msg)) {
     return `网络连接失败，请检查网络或代理设置。(${msg})`
   }
@@ -97,6 +107,12 @@ export function registerIpc(): void {
     } catch (err) {
       throw new Error(friendlyError(err))
     }
+  })
+
+  ipcMain.handle('network:test', async (_e, proxy: Settings['proxy'], targets: NetworkTarget[]) => {
+    // 设置是延迟写盘的，先确保测试的是界面上当前的代理
+    if (JSON.stringify(proxy) !== appliedProxy) await applyProxy({ proxy })
+    return testNetwork(targets)
   })
 
   ipcMain.handle('theme:set', (_e, mode: ThemeMode) => {

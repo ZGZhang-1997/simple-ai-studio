@@ -6,7 +6,7 @@ import { confirmDialog } from '../../store/uiStore'
 
 export default function PromptSettings(): React.JSX.Element {
   const prompts = useApp((s) => s.settings.systemPrompts)
-  const defaultId = useApp((s) => s.settings.newSession.systemPromptId)
+  const defaultId = useApp((s) => s.settings.defaultPromptId)
   const [selected, setSelected] = useState<string | null>(prompts[0]?.id ?? null)
   const current = prompts.find((p) => p.id === selected) ?? null
 
@@ -24,13 +24,14 @@ export default function PromptSettings(): React.JSX.Element {
     updateSettings((s) => ({
       ...s,
       systemPrompts: s.systemPrompts.filter((x) => x.id !== p.id),
-      newSession: s.newSession.systemPromptId === p.id ? { ...s.newSession, systemPromptId: null } : s.newSession
+      defaultPromptId: s.defaultPromptId === p.id ? null : s.defaultPromptId,
+      lastParams: s.lastParams.systemPromptId === p.id ? { ...s.lastParams, systemPromptId: null } : s.lastParams
     }))
     setSelected(prompts.find((x) => x.id !== p.id)?.id ?? null)
   }
 
   const setDefault = (id: string | null): void =>
-    updateSettings((s) => ({ ...s, newSession: { ...s.newSession, systemPromptId: id } }))
+    updateSettings((s) => ({ ...s, defaultPromptId: id }))
 
   return (
     <div className="prompts">
@@ -75,6 +76,7 @@ export default function PromptSettings(): React.JSX.Element {
                 />
                 设为新会话的默认提示词
               </label>
+              <span className="field-hint">未设置时沿用上一次关闭的会话</span>
               <div className="spacer" />
               <button className="btn btn-danger-ghost" onClick={() => void remove(current)}>
                 <Trash2 size="1em" /> 删除

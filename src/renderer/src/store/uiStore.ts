@@ -40,7 +40,7 @@ interface UiState {
   toast: { text: string; id: number } | null
   settingsOpen: boolean
   settingsPage: string
-  /** 设置 → 模型配置 中选中的厂商；null 表示默认模型所属的厂商 */
+  /** 设置 → 模型api配置 中选中的厂商；null 表示 lastParams 中的厂商 */
   settingsProvider: string | null
   renamingId: string | null
   setRenaming(id: string | null): void

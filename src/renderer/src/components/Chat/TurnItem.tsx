@@ -89,6 +89,10 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
           </div>
         ) : null}
 
+        {model.images?.map((img, i) => (
+          <img key={i} className="reply-image" src={`data:${img.mimeType};base64,${img.data}`} alt={`图片 ${i + 1}`} />
+        ))}
+
         {model.status === 'error' && (
           <div className="error-box">
             <AlertCircle size="1.05em" />

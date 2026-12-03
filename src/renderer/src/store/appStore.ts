@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { defaultParams, defaultSettings, defaultTree, mergeDefaults, newSessionParams } from '@shared/defaults'
+import { defaultSettings, defaultTree, newSessionParams, normalizeParams } from '@shared/defaults'
 import {
   DEFAULT_SESSION_TITLE,
   TEMP_SESSION_TITLE,
@@ -105,6 +105,9 @@ export async function flushOnClose(): Promise<void> {
     saveSessionSoon(st.sessionId)
     void api.chatAbort(st.requestId)
   }
+  // 退出程序也算关闭当前页面
+  const { activeTab } = get().settings.ui
+  if (activeTab) rememberParams(activeTab)
   await flushAll()
 }
 
@@ -149,7 +152,7 @@ function normalizeSession(data: SessionData | null, id: string, settings: Settin
   if (data) unreadable.delete(id)
   else unreadable.add(id)
   if (!data) return { id, params: newSessionParams(settings), turns: [] }
-  return { ...data, id, params: mergeDefaults(defaultParams(), data.params), turns: data.turns ?? [] }
+  return { ...data, id, params: normalizeParams(data.params), turns: data.turns ?? [] }
 }
 
 // =====================================================================
@@ -200,7 +203,10 @@ export async function closeTabs(ids: string[]): Promise<void> {
     const message = temps.length === 1 ? `临时会话「${temps[0].title}」` : `共 ${temps.length} 个临时会话`
     if (!(await confirmDialog('对话将送入回收站', message))) return
   }
-  for (const id of ids) {
+  // 当前页面最后关闭：一次关闭多个时，新会话沿用当前页面的设置
+  const { activeTab } = get().settings.ui
+  const ordered = [...ids.filter((id) => id !== activeTab), ...ids.filter((id) => id === activeTab)]
+  for (const id of ordered) {
     if (temps.some((m) => m.id === id)) trashSession(id)
     else closeTab(id)
   }
@@ -221,11 +227,18 @@ function closeTab(id: string): void {
   }
 }
 
+/** 记下关闭的页面的模型和设置，供新会话沿用 */
+function rememberParams(id: string): void {
+  const params = get().sessions[id]?.params
+  if (params && !unreadable.has(id)) updateSettings((s) => ({ ...s, lastParams: params }))
+}
+
 /** 关闭标签页并释放内存，不删除会话 */
 function releaseTab(id: string): void {
   const ui = get().settings.ui
   const idx = ui.openTabs.indexOf(id)
   if (idx < 0) return
+  rememberParams(id)
   const openTabs = ui.openTabs.filter((t) => t !== id)
   let activeTab = ui.activeTab
   if (activeTab === id) activeTab = openTabs[Math.min(idx, openTabs.length - 1)] ?? null
@@ -573,13 +586,6 @@ export function updateParams(sessionId: string, patch: Partial<ChatParams>): voi
   saveSessionSoon(sessionId)
 }
 
-/** 切换模型；换到其他厂商时，调用参数改用该厂商的默认参数（各厂商支持的参数不同） */
-export function selectModel(sessionId: string, providerId: string, model: string): void {
-  const cur = get().sessions[sessionId]?.params
-  const params = cur?.providerId === providerId ? {} : get().settings.providers[providerId]?.params
-  updateParams(sessionId, { ...params, providerId, model })
-}
-
 export function toggleTurn(sessionId: string, turnId: string): void {
   set((s) => {
     const cur = { ...(s.expanded[sessionId] ?? {}) }
@@ -652,7 +658,7 @@ function startStream(sessionId: string, turnId: string): void {
   const history: ChatHistoryItem[] = []
   for (const t of s.turns.slice(0, idx)) {
     if ((t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim()) {
-      history.push({ role: 'user', text: t.user.text }, { role: 'model', text: t.model.text })
+      history.push({ role: 'user', text: t.user.text }, { role: 'model', text: t.model.text, toolCalls: t.model.toolCalls })
     }
   }
   history.push({ role: 'user', text: s.turns[idx].user.text })
@@ -723,6 +729,10 @@ function finishRequest(requestId: string, fn: (m: Turn['model']) => Turn['model'
 function handleChatEvent(e: ChatEvent): void {
   if (!requests.has(e.requestId)) return
   if (e.type === 'delta') {
+    const { image } = e
+    const info = requests.get(e.requestId)
+    if (image && info) patchTurn(info.sessionId, info.turnId, (m) => ({ ...m, images: [...(m.images ?? []), image] }))
+    if (!e.text && !e.thought) return
     const d = deltaBuf.get(e.requestId) ?? { text: '', thought: '' }
     d.text += e.text ?? ''
     d.thought += e.thought ?? ''
@@ -734,6 +744,7 @@ function handleChatEvent(e: ChatEvent): void {
       status: e.aborted ? 'stopped' : 'done',
       usage: e.usage ?? m.usage,
       sources: e.sources?.length ? e.sources : m.sources,
+      toolCalls: e.toolCalls,
       finishReason: e.finishReason
     }))
   } else {

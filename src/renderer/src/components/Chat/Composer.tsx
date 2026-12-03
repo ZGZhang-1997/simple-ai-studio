@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUp, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
 import type { ChatParams } from '@shared/types'
-import { selectModel, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
-import { countCustomParams, defaultModelParams } from '@shared/providers'
+import { sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
+import { defaultParams } from '@shared/defaults'
+import { countCustomParams } from '@shared/providers'
 import { useUi } from '../../store/uiStore'
 import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
 import ParamsPanel from './ParamsPanel'
@@ -121,10 +122,7 @@ export default function Composer({
             className="chip-select"
             title="模型"
             value={modelKey(params.providerId, params.model)}
-            onChange={(e) => {
-              const m = parseModelKey(e.target.value)
-              selectModel(sessionId, m.providerId, m.model)
-            }}
+            onChange={(e) => updateParams(sessionId, parseModelKey(e.target.value))}
           >
             <ModelOptions settings={settings} providerId={params.providerId} model={params.model} />
           </select>
@@ -153,7 +151,7 @@ export default function Composer({
             <button
               className={`chip-btn${panelOpen ? ' active' : ''}`}
               onClick={() => setPanelOpen((v) => !v)}
-              title="调用参数"
+              title="模型设置"
             >
               <SlidersHorizontal size="0.95em" />
               <span>参数{customCount > 0 ? ` · ${customCount}` : ''}</span>
@@ -161,19 +159,18 @@ export default function Composer({
             {panelOpen && (
               <div className="popover params-popover">
                 <div className="popover-head">
-                  <span>调用参数</span>
+                  <span>模型设置</span>
                   <button
                     className="link-btn"
-                    onClick={() => updateParams(sessionId, provider?.params ?? defaultModelParams(params.providerId))}
+                    onClick={() => {
+                      const { providerId: _p, model: _m, systemPromptId: _s, ...rest } = defaultParams()
+                      updateParams(sessionId, rest)
+                    }}
                   >
-                    恢复为默认参数
+                    恢复默认
                   </button>
                 </div>
-                <ParamsPanel
-                  providerId={params.providerId}
-                  params={params}
-                  onChange={(patch) => updateParams(sessionId, patch)}
-                />
+                <ParamsPanel params={params} onChange={(patch) => updateParams(sessionId, patch)} />
               </div>
             )}
           </div>

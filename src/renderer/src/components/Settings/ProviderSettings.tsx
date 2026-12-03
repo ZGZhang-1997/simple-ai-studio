@@ -1,17 +1,14 @@
 import { useState } from 'react'
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
 import { providerMeta } from '@shared/providers'
-import type { ProviderConfig, ProxyMode } from '@shared/types'
+import type { ProviderConfig } from '@shared/types'
 import { enabledModels, updateSettings, useApp } from '../../store/appStore'
 import { showToast, useUi } from '../../store/uiStore'
-import ParamsPanel from '../Chat/ParamsPanel'
-import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
 
 export default function ProviderSettings(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
-  const selected = useUi((s) => s.settingsProvider) ?? settings.newSession.providerId
+  const selected = useUi((s) => s.settingsProvider) ?? settings.lastParams.providerId
   const pid = settings.providers[selected] ? selected : Object.keys(settings.providers)[0]
-  const { newSession } = settings
 
   return (
     <div className="form">
@@ -30,56 +27,6 @@ export default function ProviderSettings(): React.JSX.Element {
       </div>
 
       <ProviderForm key={pid} pid={pid} />
-
-      <div className="section-title">所有厂商通用</div>
-
-      <div className="card">
-        <div className="card-title">新会话默认模型</div>
-        <select
-          className="select"
-          value={modelKey(newSession.providerId, newSession.model)}
-          onChange={(e) => {
-            const m = parseModelKey(e.target.value)
-            updateSettings((s) => ({ ...s, newSession: { ...s.newSession, ...m } }))
-          }}
-        >
-          <ModelOptions settings={settings} providerId={newSession.providerId} model={newSession.model} />
-        </select>
-        <div className="field-hint">只列出已填写 API Key 的厂商的模型。</div>
-      </div>
-
-      <div className="card">
-        <div className="card-title">网络代理</div>
-        <div className="radio-row">
-          {(
-            [
-              ['system', '使用系统代理'],
-              ['direct', '不使用代理'],
-              ['custom', '自定义代理']
-            ] as [ProxyMode, string][]
-          ).map(([v, label]) => (
-            <label key={v} className="radio">
-              <input
-                type="radio"
-                checked={settings.proxy.mode === v}
-                onChange={() => updateSettings((s) => ({ ...s, proxy: { ...s.proxy, mode: v } }))}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-        {settings.proxy.mode === 'custom' && (
-          <div className="field">
-            <input
-              className="input"
-              placeholder="例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890"
-              value={settings.proxy.url}
-              onChange={(e) => updateSettings((s) => ({ ...s, proxy: { ...s.proxy, url: e.target.value } }))}
-              spellCheck={false}
-            />
-          </div>
-        )}
-      </div>
     </div>
   )
 }
@@ -100,9 +47,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
     updateSettings((s) => ({ ...s, providers: { ...s.providers, [pid]: { ...s.providers[pid], ...patch } } }))
 
   const enabled = enabledModels(settings, pid)
-  const [testModel, setTestModel] = useState(
-    settings.newSession.providerId === pid ? settings.newSession.model : (enabled[0]?.id ?? meta.models[0].id)
-  )
+  const [testModel, setTestModel] = useState(enabled[0]?.id ?? meta.models[0].id)
 
   const fetchModels = async (): Promise<void> => {
     setFetching(true)
@@ -263,18 +208,6 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
             <Plus size="1em" /> 添加
           </button>
         </div>
-      </div>
-
-      <div className="card">
-        <div className="card-title">默认调用参数</div>
-        <div className="field-hint">
-          新会话使用 {provider.name} 的模型时采用。留空表示不传该参数，使用模型自身的默认值。每个会话可在输入框下方的「参数」中单独调整。
-        </div>
-        <ParamsPanel
-          providerId={pid}
-          params={provider.params}
-          onChange={(patch) => update({ params: { ...provider.params, ...patch } })}
-        />
       </div>
     </>
   )

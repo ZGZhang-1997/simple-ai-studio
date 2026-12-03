@@ -150,10 +150,6 @@ textarea.input {
   flex: 1;
   min-width: 0;
 }
-.num-input {
-  width: 6.5rem;
-  flex: none;
-}
 input[type='checkbox'],
 input[type='radio'] {
   accent-color: var(--accent);
@@ -167,9 +163,6 @@ input[type='radio'] {
   min-width: 4rem;
   accent-color: var(--accent);
   cursor: pointer;
-}
-.slider.unset {
-  opacity: 0.4;
 }
 .switch {
   appearance: none;
@@ -822,6 +815,12 @@ input[type='radio'] {
   border-radius: var(--radius-sm);
   font-size: 0.85rem;
 }
+.reply-image {
+  display: block;
+  max-width: 100%;
+  margin: 0.6rem 0;
+  border-radius: var(--radius-sm);
+}
 .sources-title {
   display: flex;
   align-items: center;
@@ -1007,6 +1006,11 @@ input[type='radio'] {
   display: flex;
   flex-direction: column;
   font-size: 0.9rem;
+}
+.param-note {
+  padding-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-3);
 }
 .param-hint {
   font-size: 0.75rem;
@@ -1367,11 +1371,6 @@ input[type='radio'] {
 .provider-seg button {
   flex: 1;
   padding: 0.45rem 0.8rem;
-}
-.section-title {
-  margin-top: 0.5rem;
-  font-size: 0.88rem;
-  color: var(--text-2);
 }
 .seg button.active {
   background: var(--bg-elev);

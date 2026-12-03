@@ -1,5 +1,5 @@
 import { net } from 'electron'
-import { PROVIDERS } from '@shared/providers'
+import { effectiveThinkingLevel, PROVIDERS } from '@shared/providers'
 import type { ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
@@ -9,7 +9,7 @@ function apiBase(config: ProviderConfig): string {
 }
 
 function headers(config: ProviderConfig): Record<string, string> {
-  if (!config.apiKey.trim()) throw new Error('尚未配置 Gemini API Key，请在 设置 → 模型配置 中填写')
+  if (!config.apiKey.trim()) throw new Error('尚未配置 Gemini API Key，请在 设置 → 模型api配置 中填写')
   return { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey.trim() }
 }
 
@@ -18,37 +18,48 @@ function buildBody(
   systemInstruction: string | null,
   contents: unknown[]
 ): Record<string, unknown> {
-  const gc: Record<string, unknown> = {}
-  if (params.temperature != null) gc.temperature = params.temperature
-  if (params.topP != null) gc.topP = params.topP
-  if (params.topK != null) gc.topK = params.topK
-  if (params.maxOutputTokens != null) gc.maxOutputTokens = params.maxOutputTokens
-  if (params.presencePenalty != null) gc.presencePenalty = params.presencePenalty
-  if (params.frequencyPenalty != null) gc.frequencyPenalty = params.frequencyPenalty
-  if (params.seed != null) gc.seed = params.seed
-  const stops = params.stopSequences.filter((s) => s.length > 0)
-  if (stops.length) gc.stopSequences = stops
-
-  const thinking: Record<string, unknown> = {}
-  if (params.thinkingLevel) thinking.thinkingLevel = params.thinkingLevel
-  else if (params.thinkingBudget != null) thinking.thinkingBudget = params.thinkingBudget
-  if (params.includeThoughts) thinking.includeThoughts = true
-  if (Object.keys(thinking).length) gc.thinkingConfig = thinking
-
   const tools: unknown[] = []
+  if (params.codeExecution) tools.push({ codeExecution: {} })
   if (params.googleSearch) tools.push({ googleSearch: {} })
   if (params.urlContext) tools.push({ urlContext: {} })
 
   const body: Record<string, unknown> = { contents }
   if (systemInstruction?.trim()) body.systemInstruction = { parts: [{ text: systemInstruction }] }
-  if (Object.keys(gc).length) body.generationConfig = gc
+  const thinkingLevel = effectiveThinkingLevel(params)?.toUpperCase()
+  if (thinkingLevel) body.generationConfig = { thinkingConfig: { thinkingLevel } }
   if (tools.length) body.tools = tools
   return body
+}
+
+/** 代码块；内容中含有连续反引号时使用更长的围栏 */
+function fence(lang: string, content: string): string {
+  const longest = Math.max(2, ...(content.match(/`+/g) ?? []).map((s) => s.length))
+  const mark = '`'.repeat(longest + 1)
+  return `\n\n${mark}${lang}\n${content.replace(/\n$/, '')}\n${mark}\n\n`
+}
+
+const CODE_OUTCOMES: Record<string, string> = {
+  OUTCOME_FAILED: '代码执行失败',
+  OUTCOME_DEADLINE_EXCEEDED: '代码执行超时'
+}
+
+/** 回复片段对应的文字：正文，或代码执行的代码与输出 */
+function partText(part: GeminiPart): string {
+  if (part.executableCode?.code) return fence('python', part.executableCode.code)
+  const result = part.codeExecutionResult
+  if (result) {
+    const title = CODE_OUTCOMES[result.outcome ?? ''] ?? '执行结果'
+    return `\n\n${title}${result.output ? `：${fence('text', result.output)}` : '：无输出\n\n'}`
+  }
+  return part.text ?? ''
 }
 
 interface GeminiPart {
   text?: string
   thought?: boolean
+  executableCode?: { code?: string }
+  codeExecutionResult?: { outcome?: string; output?: string }
+  inlineData?: { mimeType?: string; data?: string }
 }
 interface GeminiChunk {
   candidates?: {
@@ -121,10 +132,17 @@ export const geminiProvider: ChatProvider = {
       }
       const cand = chunk.candidates?.[0]
       for (const part of cand?.content?.parts ?? []) {
-        if (!part.text) continue
+        const { mimeType, data } = part.inlineData ?? {}
+        if (data && mimeType?.startsWith('image/') && !part.thought) {
+          gotContent = true
+          emit({ requestId, type: 'delta', image: { mimeType, data } })
+          continue
+        }
+        const text = partText(part)
+        if (!text) continue
         gotContent = true
-        if (part.thought) emit({ requestId, type: 'delta', thought: part.text })
-        else emit({ requestId, type: 'delta', text: part.text })
+        if (part.thought) emit({ requestId, type: 'delta', thought: text })
+        else emit({ requestId, type: 'delta', text })
       }
       for (const g of cand?.groundingMetadata?.groundingChunks ?? []) {
         if (g.web?.uri) sources.set(g.web.uri, { uri: g.web.uri, title: g.web.title || g.web.uri })

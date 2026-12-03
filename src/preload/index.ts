@@ -17,6 +17,7 @@ const api: Api = {
   },
   listModels: (p) => ipcRenderer.invoke('provider:listModels', p),
   testProvider: (p, model) => ipcRenderer.invoke('provider:test', p, model),
+  testNetwork: (proxy, targets) => ipcRenderer.invoke('network:test', proxy, targets),
   setNativeTheme: (mode) => ipcRenderer.invoke('theme:set', mode),
   setTitleBar: (opts) => ipcRenderer.invoke('titlebar:set', opts),
   openDataDir: () => ipcRenderer.invoke('data:open'),

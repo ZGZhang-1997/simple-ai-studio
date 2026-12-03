@@ -43,35 +43,23 @@ export interface Tree {
 }
 
 // ---------- 会话 ----------
-export type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high'
-export type ReasoningEffort = 'none' | 'low' | 'high' | 'max'
+export type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
 
+/** 每个会话的模型和设置。各厂商的设置互不影响，切换厂商时都保留 */
 export interface ChatParams {
   providerId: string
   model: string
   systemPromptId: string | null
-  /** 以下数值参数为 null 时不传给 API，使用模型默认值 */
-  temperature: number | null
-  topP: number | null
-  topK: number | null
-  maxOutputTokens: number | null
-  presencePenalty: number | null
-  frequencyPenalty: number | null
-  seed: number | null
-  /** Gemini 2.5 系列：思考预算（-1 动态，0 关闭）；null 不传 */
-  thinkingBudget: number | null
-  /** Gemini 3 系列：思考等级；null 不传。与 thinkingBudget 同时设置时只发送思考等级 */
+  /** Gemini：思考等级；null 表示模型默认（不传） */
   thinkingLevel: ThinkingLevel | null
-  /** DeepSeek：思考强度（none 关闭思考）；null 不传 */
-  reasoningEffort: ReasoningEffort | null
-  includeThoughts: boolean
+  /** Gemini 工具 */
+  codeExecution: boolean
   googleSearch: boolean
   urlContext: boolean
-  stopSequences: string[]
+  /** DeepSeek 工具 */
+  webSearch: boolean
+  readUrl: boolean
 }
-
-/** 调用参数中与具体模型厂商相关的部分 */
-export type ModelParams = Omit<ChatParams, 'providerId' | 'model' | 'systemPromptId'>
 
 export interface Usage {
   promptTokens?: number
@@ -83,6 +71,12 @@ export interface Usage {
 export interface Source {
   title: string
   uri: string
+}
+
+/** 回复中的图片（如代码执行生成的图表），data 为 base64 */
+export interface ReplyImage {
+  mimeType: string
+  data: string
 }
 
 export type ReplyStatus = 'streaming' | 'done' | 'stopped' | 'error'
@@ -98,6 +92,9 @@ export interface Turn {
     error?: string
     usage?: Usage
     sources?: Source[]
+    images?: ReplyImage[]
+    /** DeepSeek 服务端工具的调用记录，后续轮次原样回传，模型才能继续看到读过的网页 */
+    toolCalls?: unknown
     finishReason?: string
     finishedAt?: number
   }
@@ -125,8 +122,6 @@ export interface ProviderConfig {
   apiKey: string
   baseUrl: string
   models: ModelInfo[]
-  /** 新会话使用该厂商的模型时的默认调用参数 */
-  params: ModelParams
 }
 
 export interface SystemPrompt {
@@ -144,8 +139,10 @@ export interface Settings {
   providers: Record<string, ProviderConfig>
   proxy: { mode: ProxyMode; url: string }
   systemPrompts: SystemPrompt[]
-  /** 新会话的默认模型和系统提示词；调用参数取自对应厂商的 params */
-  newSession: Pick<ChatParams, 'providerId' | 'model' | 'systemPromptId'>
+  /** 上一次关闭的会话页面的模型和设置，新会话沿用 */
+  lastParams: ChatParams
+  /** 新会话的默认提示词；null 表示未指定，沿用 lastParams 中的 */
+  defaultPromptId: string | null
   appearance: { theme: ThemeMode; fontSize: number }
   trash: { retention: TrashRetention }
   ui: {
@@ -167,6 +164,7 @@ export interface InitialState {
 export interface ChatHistoryItem {
   role: 'user' | 'model'
   text: string
+  toolCalls?: unknown
 }
 
 export interface ChatRequest {
@@ -178,12 +176,13 @@ export interface ChatRequest {
 }
 
 export type ChatEvent =
-  | { requestId: string; type: 'delta'; text?: string; thought?: string }
+  | { requestId: string; type: 'delta'; text?: string; thought?: string; image?: ReplyImage }
   | {
       requestId: string
       type: 'done'
       usage?: Usage
       sources?: Source[]
+      toolCalls?: unknown
       finishReason?: string
       aborted?: boolean
     }
@@ -192,6 +191,17 @@ export type ChatEvent =
 export interface RemoteModel {
   id: string
   name: string
+}
+
+export interface NetworkTarget {
+  name: string
+  url: string
+}
+
+export interface NetworkReport {
+  exit: { ok: true; ip: string; country: string } | { ok: false; error: string }
+  /** proxy 为空字符串表示未经代理 */
+  targets: (NetworkTarget & ({ ok: true; ms: number; proxy: string } | { ok: false; error: string }))[]
 }
 
 export interface Api {
@@ -207,6 +217,7 @@ export interface Api {
   onChatEvent(cb: (e: ChatEvent) => void): () => void
   listModels(provider: ProviderConfig): Promise<RemoteModel[]>
   testProvider(provider: ProviderConfig, model: string): Promise<string>
+  testNetwork(proxy: Settings['proxy'], targets: NetworkTarget[]): Promise<NetworkReport>
   setNativeTheme(mode: ThemeMode): Promise<void>
   /** 更新窗口右上角系统按钮的高度与颜色，使其与标签栏对齐 */
   setTitleBar(opts: { fontSize: number; dark: boolean }): Promise<void>
