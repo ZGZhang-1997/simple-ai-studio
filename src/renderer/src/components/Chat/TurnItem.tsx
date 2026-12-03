@@ -1,9 +1,9 @@
 import { memo } from 'react'
-import { AlertCircle, Brain, ChevronDown, ChevronUp, Globe, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { AlertCircle, Brain, ChevronDown, ChevronUp, Globe, RotateCcw, Trash2 } from 'lucide-react'
 import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, toggleTurn } from '../../store/appStore'
 import { confirmDialog } from '../../store/uiStore'
-import Markdown, { CopyButton } from './Markdown'
+import Markdown from './Markdown'
 
 interface Props {
   sessionId: string
@@ -24,7 +24,6 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
   if (!expanded) {
     return (
       <div className="turn collapsed" onClick={() => toggleTurn(sessionId, turn.id)} title="点击展开">
-        <span className="role-badge user">你</span>
         <div className="collapsed-text">{user.text}</div>
         {model.status === 'error' && <AlertCircle className="collapsed-flag error" size="1em" />}
         {streaming && <span className="dots small" />}
@@ -41,7 +40,8 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
     ? [
         u.promptTokens != null && `输入 ${u.promptTokens}`,
         u.outputTokens != null && `输出 ${u.outputTokens}`,
-        u.thoughtsTokens && `思考 ${u.thoughtsTokens}`
+        u.thoughtsTokens && `思考 ${u.thoughtsTokens}`,
+        u.totalTokens != null && `总数 ${u.totalTokens}`
       ]
         .filter(Boolean)
         .join(' · ')
@@ -50,27 +50,41 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
   return (
     <div className="turn">
       <div className="msg user-msg">
-        <div className="msg-head">
-          <span className="role-badge user">你</span>
-          <span className="msg-time">{fmtTime(user.createdAt)}</span>
-          <div className="msg-head-actions">
-            <CopyButton text={user.text} />
-            <button className="mini-btn" title="收起" onClick={() => toggleTurn(sessionId, turn.id)}>
-              <ChevronUp size="1em" />
-              <span>收起</span>
-            </button>
-          </div>
+        <div className="user-head">
+          <div className="user-text">{user.text}</div>
+          <button className="mini-btn" title="收起" onClick={() => toggleTurn(sessionId, turn.id)}>
+            <ChevronUp size="1em" />
+            <span>收起</span>
+          </button>
         </div>
-        <div className="user-text">{user.text}</div>
+        <div className="user-foot">
+          <span className="msg-time">{fmtTime(user.createdAt)}</span>
+          <div className="spacer" />
+          {isLast && !busy && (
+            <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
+              <RotateCcw size="1em" />
+              <span>重新生成</span>
+            </button>
+          )}
+          {!streaming && (
+            <button
+              className="mini-btn"
+              title="删除本轮"
+              onClick={async () => {
+                if (await confirmDialog('删除本轮对话', '将删除这一轮的提问与回复。', { danger: true, okText: '删除' })) {
+                  deleteTurn(sessionId, turn.id)
+                }
+              }}
+            >
+              <Trash2 size="1em" />
+              <span>删除</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="msg model-msg">
-        <div className="msg-head">
-          <span className="role-badge model">
-            <Sparkles size="0.95em" />
-          </span>
-          <span className="msg-model">{model.modelId}</span>
-        </div>
+        <div className="msg-model">{model.modelId}</div>
 
         {model.thoughts && (
           <details className="thoughts" open={streaming && !model.text}>
@@ -123,30 +137,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
           </div>
         )}
 
-        {!streaming && (
-          <div className="msg-actions">
-            {model.text && <CopyButton text={model.text} label="复制" />}
-            {isLast && !busy && (
-              <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
-                <RotateCcw size="1em" />
-                <span>重新生成</span>
-              </button>
-            )}
-            <button
-              className="mini-btn"
-              title="删除本轮"
-              onClick={async () => {
-                if (await confirmDialog('删除本轮对话', '将删除这一轮的提问与回复。', { danger: true, okText: '删除' })) {
-                  deleteTurn(sessionId, turn.id)
-                }
-              }}
-            >
-              <Trash2 size="1em" />
-              <span>删除</span>
-            </button>
-            {usageText && <span className="usage">{usageText} tokens</span>}
-          </div>
-        )}
+        {usageText && <div className="usage">token数：  {usageText}</div>}
       </div>
     </div>
   )
