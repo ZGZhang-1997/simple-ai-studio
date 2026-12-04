@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
-import { ChevronsDownUp, ChevronsUpDown, ChevronUp, Pencil, Sparkles } from 'lucide-react'
-import { collapseTurn, renameSession, setAllTurns, useApp } from '../../store/appStore'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronsDownUp, ChevronsUpDown, MessageSquarePlus, Pencil, Sparkles } from 'lucide-react'
+import { makeSessionPermanent, renameSession, setAllTurns, useApp } from '../../store/appStore'
 import RenameInput from '../common/RenameInput'
 import TurnItem from './TurnItem'
 import Composer from './Composer'
@@ -9,35 +8,18 @@ import Composer from './Composer'
 /** 距底部小于该距离视为停在底部，生成过程中跟随新内容 */
 const STICK_GAP = 60
 
-/** 与对话区上下中线相交的展开轮次（不含浮在下方的发送框） */
-function centerTurnId(el: HTMLElement): string | null {
-  const r = el.getBoundingClientRect()
-  const composer = el.parentElement?.querySelector<HTMLElement>('.composer')?.offsetHeight ?? 0
-  const mid = r.top + (r.height - composer) / 2
-  for (const t of el.querySelectorAll<HTMLElement>('.turn:not(.collapsed)')) {
-    const b = t.getBoundingClientRect()
-    if (b.top <= mid && b.bottom >= mid) return t.dataset.turn ?? null
-  }
-  return null
-}
-
 export default function ChatView({ sessionId }: { sessionId: string }): React.JSX.Element {
   const session = useApp((s) => s.sessions[sessionId])
   const expanded = useApp((s) => s.expanded[sessionId])
   const busy = useApp((s) => !!s.streams[sessionId])
   const title = useApp((s) => s.tree.sessions.find((m) => m.id === sessionId)?.title ?? '')
+  const temporary = useApp((s) => !!s.tree.sessions.find((m) => m.id === sessionId)?.temporary)
   const [renaming, setRenaming] = useState(false)
-  const [centerId, setCenterId] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const lastCount = useRef(0)
-
-  const updateCenter = useCallback(() => {
-    const el = scrollRef.current
-    if (el) setCenterId(centerTurnId(el))
-  }, [])
 
   // 打开会话时滚动到底部
   useLayoutEffect(() => {
@@ -55,8 +37,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     if (n > lastCount.current) stick.current = true
     lastCount.current = n
     if (stick.current) el.scrollTop = el.scrollHeight
-    updateCenter()
-  }, [session, updateCenter])
+  }, [session])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -68,19 +49,12 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     /** 拖动时是否拖到了底端（之后新内容使位置离开底部不算，往上拖才算离开） */
     let dragAtBottom = false
     let lastTop = 0
-    let raf = 0
     const onScroll = (): void => {
       if (dragging) {
         if (gap() < 2) dragAtBottom = true
         else if (el.scrollTop < lastTop - 1) dragAtBottom = false
       } else stick.current = gap() < STICK_GAP
       lastTop = el.scrollTop
-      if (!raf) {
-        raf = requestAnimationFrame(() => {
-          raf = 0
-          updateCenter()
-        })
-      }
     }
     // 按住滚动条时浏览器把位置固定在拖到的地方，生成中新内容不断加在下方，
     // 所以拖动期间不跟随，松开时若拖到了底端再回到底部并继续跟随
@@ -103,7 +77,6 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     // 拖动分割线、缩放窗口、图表渲染完成等使内容高度变化时：原本停在底部的保持在底部
     const ro = new ResizeObserver(() => {
       if (stick.current && !dragging) el.scrollTop = el.scrollHeight
-      updateCenter()
     })
     ro.observe(el)
     if (inner) ro.observe(inner)
@@ -120,36 +93,21 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('mousedown', onDown)
       window.removeEventListener('mouseup', onUp)
-      cancelAnimationFrame(raf)
       ro.disconnect()
       cro.disconnect()
     }
-  }, [updateCenter])
+  }, [])
 
   // 展开或收起轮次不触发滚动事件，需重新判断是否停在底部
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_GAP
-    updateCenter()
-  }, [expanded, updateCenter])
+  }, [expanded])
 
   if (!session) return <div className="chat" ref={rootRef} />
 
   const turns = session.turns
   const anyExpanded = turns.some((t) => expanded?.[t.id])
-
-  /** 收起与中线相交的那一轮；它的开头已滚出视野时，让收起后的那一行出现在顶部 */
-  const collapseCenter = (): void => {
-    const el = scrollRef.current
-    if (!el || !centerId) return
-    flushSync(() => collapseTurn(sessionId, centerId))
-    const row = el.querySelector<HTMLElement>(`[data-turn="${centerId}"]`)
-    if (row) {
-      const offset = row.getBoundingClientRect().top - el.getBoundingClientRect().top
-      if (offset < 0) el.scrollTop += offset - 8
-    }
-    updateCenter()
-  }
 
   return (
     <div className="chat" ref={rootRef}>
@@ -175,17 +133,6 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
         )}
         {turns.length > 0 && <span className="chat-count">共 {turns.length} 轮对话</span>}
         <div className="spacer" />
-        {anyExpanded && (
-          <button
-            className="mini-btn"
-            onClick={collapseCenter}
-            disabled={!centerId}
-            title={centerId ? '收起位于窗口中间的那一轮对话' : '窗口中间没有展开的对话'}
-          >
-            <ChevronUp size="1em" />
-            <span>收起此轮对话</span>
-          </button>
-        )}
         {turns.length > 0 && (
           <button
             className="mini-btn"
@@ -194,6 +141,16 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
           >
             {anyExpanded ? <ChevronsDownUp size="1em" /> : <ChevronsUpDown size="1em" />}
             <span>{anyExpanded ? '全部收起' : '全部展开'}</span>
+          </button>
+        )}
+        {temporary && (
+          <button
+            className="mini-btn"
+            onClick={() => makeSessionPermanent(sessionId)}
+            title="转为正式会话：关闭标签页时不再送入回收站"
+          >
+            <MessageSquarePlus size="1em" />
+            <span>转为正式会话</span>
           </button>
         )}
       </div>

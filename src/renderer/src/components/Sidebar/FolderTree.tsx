@@ -5,6 +5,7 @@ import {
   createFolder,
   createSession,
   descendantFolderIds,
+  makeSessionPermanent,
   moveFolder,
   moveSession,
   openTab,
@@ -97,6 +98,7 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
     openMenu(e.clientX, e.clientY, [
       { label: '打开', onClick: () => void openTab(meta.id) },
       { label: '重命名', onClick: () => setRenaming(meta.id) },
+      ...(meta.temporary ? [{ label: '转为正式会话', onClick: () => makeSessionPermanent(meta.id) }] : []),
       { separator: true },
       { label: '移动到', header: true },
       ...moveTargets(tree, (fid) => moveSession(meta.id, fid), (fid) => fid === meta.folderId),

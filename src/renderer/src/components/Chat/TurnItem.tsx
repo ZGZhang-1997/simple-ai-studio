@@ -106,7 +106,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
                 }}
               >
                 <Trash2 size="1em" />
-                <span>删除</span>
+                <span>删除此轮问答</span>
               </button>
             )}
           </div>

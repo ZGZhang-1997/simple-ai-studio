@@ -732,10 +732,10 @@ input[type='radio'] {
   background: var(--bg-user);
   border: 1px solid var(--border);
 }
-/* 展开的一轮：向下滚动时提问停在顶部，直到这一轮整体滚出 */
+/* 展开的一轮：向下滚动时提问停在顶部（与顶栏之间留出与轮次间隔相同的空隙），直到这一轮整体滚出 */
 .user-sticky {
   position: sticky;
-  top: 0;
+  top: 0.6rem;
   z-index: 3;
   container-type: scroll-state;
 }
@@ -745,8 +745,10 @@ input[type='radio'] {
 }
 @container scroll-state(stuck: top) {
   .user-sticky .user-msg {
+    /* 上方空隙也用背景色盖住，内容不从那里透出 */
     box-shadow:
       0 0 0 0.25rem var(--bg),
+      0 -0.6rem 0 0.25rem var(--bg),
       0 0.35rem 0.6rem -0.2rem rgba(0, 0, 0, 0.25);
   }
 }

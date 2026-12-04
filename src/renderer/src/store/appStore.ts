@@ -391,6 +391,18 @@ export function renameFolder(id: string, name: string): void {
   updateTree((t) => ({ ...t, folders: t.folders.map((f) => (f.id === id ? { ...f, name: name.trim() } : f)) }))
 }
 
+/** 临时会话转为正式会话；名称仍是默认的「临时会话」时改为「新会话」 */
+export function makeSessionPermanent(id: string): void {
+  updateTree((t) => ({
+    ...t,
+    sessions: t.sessions.map((m) => {
+      if (m.id !== id || !m.temporary) return m
+      const { temporary: _t, ...rest } = m
+      return m.title === TEMP_SESSION_TITLE ? { ...rest, title: DEFAULT_SESSION_TITLE } : rest
+    })
+  }))
+}
+
 export function renameSession(id: string, title: string): void {
   if (!title.trim()) return
   touchMeta(id, { title: title.trim() })
@@ -633,14 +645,6 @@ export function toggleTurn(sessionId: string, turnId: string): void {
     const cur = { ...(s.expanded[sessionId] ?? {}) }
     if (cur[turnId]) delete cur[turnId]
     else cur[turnId] = true
-    return { expanded: { ...s.expanded, [sessionId]: cur } }
-  })
-}
-
-export function collapseTurn(sessionId: string, turnId: string): void {
-  set((s) => {
-    const cur = { ...(s.expanded[sessionId] ?? {}) }
-    delete cur[turnId]
     return { expanded: { ...s.expanded, [sessionId]: cur } }
   })
 }
