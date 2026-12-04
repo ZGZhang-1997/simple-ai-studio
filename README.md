@@ -51,7 +51,7 @@ npm run dist       # 打包免安装压缩包 → dist/Simple-AI-Studio-<版本>
 
 ## 使用与更新（免安装）
 
-- **获取**：暂不提供下载，按上面「开发」一节执行 `npm install` 和 `npm run dist`，在 `dist/` 中得到 `Simple-AI-Studio-<版本>.zip`（Windows x64）。
+- **获取**：在 [Releases](https://github.com/ZGZhang-1997/simple-ai-studio/releases) 下载 `Simple-AI-Studio-<版本>.zip`（Windows x64）；也可以按上面「开发」一节执行 `npm install` 和 `npm run dist`，在 `dist/` 中得到同样的压缩包。
 - **使用**：解压 zip 得到 `Simple AI Studio` 文件夹，双击其中的 `Simple AI Studio.exe`。文件夹须放在可写的位置（不要放在 Program Files）。
 - **数据**：全部在该文件夹的 `UserData\` 中，不使用 `%APPDATA%`。移动、备份时带上整个文件夹即可。
   - `UserData\data\settings.json`：设置
