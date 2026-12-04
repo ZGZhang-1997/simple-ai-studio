@@ -168,6 +168,8 @@ export interface Settings {
     openTabs: string[]
     activeTab: string | null
     sidebarWidth: number
+    /** 回复左侧目录的宽度（px） */
+    tocWidth: number
     collapsedFolders: string[]
   }
 }

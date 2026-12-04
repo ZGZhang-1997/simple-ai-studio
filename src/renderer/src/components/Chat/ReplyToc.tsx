@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { TOC_WIDTH } from '@shared/defaults'
+import { setTocWidth } from '../../store/appStore'
 
 interface Item {
   el: HTMLElement
@@ -11,6 +13,47 @@ function headingText(h: HTMLElement): string {
   const c = h.cloneNode(true) as HTMLElement
   c.querySelectorAll('.katex-mathml').forEach((n) => n.remove())
   return (c.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** 列表项开头的加粗文字（如「1. **Mermaid**（最主流）」中的 Mermaid）；不是加粗开头时为 null */
+function leadingBold(li: HTMLElement): HTMLElement | null {
+  let node: Node | null = li.firstChild
+  for (;;) {
+    while (node && node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) node = node.nextSibling
+    if (!node || node.nodeType !== Node.ELEMENT_NODE) return null
+    const el = node as HTMLElement
+    if (el.tagName === 'P') node = el.firstChild
+    else if (el.tagName === 'INPUT')
+      node = el.nextSibling // 任务列表的复选框
+    else return el.tagName === 'STRONG' || el.tagName === 'B' ? el : null
+  }
+}
+
+/** 目录条目：所有标题，以及最外层列表中以加粗文字开头的项（层级在其上方标题之下） */
+const ENTRY_SELECTOR = ['h1, h2, h3, h4, h5, h6', ':scope > .markdown > ol > li', ':scope > .markdown > ul > li'].join(
+  ', '
+)
+
+function readEntries(body: HTMLElement): Item[] {
+  const out: Item[] = []
+  let headingLevel = 0
+  for (const el of body.querySelectorAll<HTMLElement>(ENTRY_SELECTOR)) {
+    if (/^H\d$/.test(el.tagName)) {
+      headingLevel = Number(el.tagName[1])
+      out.push({ el, text: headingText(el), level: headingLevel })
+      continue
+    }
+    const bold = leadingBold(el)
+    if (!bold) continue
+    let text = headingText(bold).replace(/[:：]\s*$/, '')
+    const list = el.parentElement
+    if (list?.tagName === 'OL') {
+      const start = Number(list.getAttribute('start') ?? 1)
+      text = `${start + [...list.children].indexOf(el)}. ${text}`
+    }
+    if (text) out.push({ el, text, level: headingLevel + 1 })
+  }
+  return out
 }
 
 /** 标题停靠的位置距对话区顶部的距离：停在顶部的提问下方 */
@@ -32,6 +75,7 @@ export default function ReplyToc({
   bodyRef: React.RefObject<HTMLDivElement | null>
   text: string
 }): React.JSX.Element | null {
+  const [resizing, setResizing] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const [active, setActive] = useState(-1)
   const navRef = useRef<HTMLElement>(null)
@@ -39,10 +83,9 @@ export default function ReplyToc({
   /** 点击跳转后固定高亮被点的那一项，直到用户自己滚动 */
   const lock = useRef(-1)
 
-  // 正文渲染后读取标题（生成过程中随内容更新）
+  // 正文渲染后读取目录条目（生成过程中随内容更新）
   useLayoutEffect(() => {
-    const hs = [...(bodyRef.current?.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6') ?? [])]
-    const next = hs.map((el) => ({ el, text: headingText(el), level: Number(el.tagName[1]) }))
+    const next = bodyRef.current ? readEntries(bodyRef.current) : []
     setItems((prev) =>
       prev.length === next.length && prev.every((p, i) => p.el === next[i].el && p.text === next[i].text) ? prev : next
     )
@@ -137,8 +180,32 @@ export default function ReplyToc({
     scroll.scrollTo({ top: top - anchorOffset(turn), behavior: 'smooth' })
   }
 
+  /** 拖动目录右侧调整宽度（所有会话共用） */
+  const startResize = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = navRef.current?.offsetWidth ?? TOC_WIDTH.default
+    setResizing(true)
+    document.body.classList.add('resizing')
+    const move = (ev: MouseEvent): void => setTocWidth(startW + ev.clientX - startX)
+    const up = (): void => {
+      setResizing(false)
+      document.body.classList.remove('resizing')
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+
   return (
     <nav className="toc" ref={navRef} aria-label="目录">
+      <div
+        className={`toc-resizer${resizing ? ' active' : ''}`}
+        title="拖动调整目录宽度，双击恢复默认"
+        onMouseDown={startResize}
+        onDoubleClick={() => setTocWidth(TOC_WIDTH.default)}
+      />
       <div className="toc-inner">
         <div className="toc-title">目录</div>
         <ul className="toc-list" ref={listRef}>

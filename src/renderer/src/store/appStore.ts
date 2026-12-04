@@ -5,7 +5,8 @@ import {
   newSessionParams as paramsFromSettings,
   normalizeParams,
   RECENT_PARAMS_KEEP,
-  RECENT_SESSIONS
+  RECENT_SESSIONS,
+  TOC_WIDTH
 } from '@shared/defaults'
 import {
   DEFAULT_SESSION_TITLE,
@@ -308,6 +309,10 @@ export function moveTab(id: string, beforeId: string | null): void {
   if (i < 0) tabs.push(id)
   else tabs.splice(i, 0, id)
   updateUi({ openTabs: tabs })
+}
+
+export function setTocWidth(w: number): void {
+  updateUi({ tocWidth: Math.round(Math.min(TOC_WIDTH.max, Math.max(TOC_WIDTH.min, w))) })
 }
 
 export function setSidebarWidth(w: number): void {

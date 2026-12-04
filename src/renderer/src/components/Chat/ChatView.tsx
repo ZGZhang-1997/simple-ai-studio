@@ -14,6 +14,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const busy = useApp((s) => !!s.streams[sessionId])
   const title = useApp((s) => s.tree.sessions.find((m) => m.id === sessionId)?.title ?? '')
   const temporary = useApp((s) => !!s.tree.sessions.find((m) => m.id === sessionId)?.temporary)
+  const tocWidth = useApp((s) => s.settings.ui.tocWidth)
   const [renaming, setRenaming] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -113,7 +114,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const showToc = !session.hideToc
 
   return (
-    <div className="chat" ref={rootRef}>
+    <div className="chat" ref={rootRef} style={{ '--toc-w': `${tocWidth}px` } as React.CSSProperties}>
       <div className="chat-toolbar">
         {renaming ? (
           <RenameInput
