@@ -86,6 +86,8 @@ export type ReplyStatus = 'streaming' | 'done' | 'stopped' | 'error'
 export interface Turn {
   id: string
   user: { text: string; createdAt: number }
+  /** 不作为上下文传入：之后的轮次发送时忽略这一轮的提问和回复，只作记录 */
+  excluded?: boolean
   model: {
     text: string
     thoughts?: string

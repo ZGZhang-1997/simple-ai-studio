@@ -35,6 +35,9 @@
   --accent-soft: rgba(26, 115, 232, 0.1);
   --danger: #d93025;
   --success: #188038;
+  /* 不作为上下文传入的轮次 */
+  --excluded: #c26401;
+  --excluded-soft: rgba(194, 100, 1, 0.1);
   --shadow: 0 6px 24px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
   --overlay: rgba(0, 0, 0, 0.25);
 
@@ -68,6 +71,8 @@
   --accent-soft: rgba(138, 180, 248, 0.14);
   --danger: #f28b82;
   --success: #81c995;
+  --excluded: #f6ae5c;
+  --excluded-soft: rgba(246, 174, 92, 0.14);
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
   --overlay: rgba(0, 0, 0, 0.5);
 

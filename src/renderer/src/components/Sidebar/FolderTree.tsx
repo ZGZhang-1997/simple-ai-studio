@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, Folder as FolderIcon, FolderOpen, Inbox, LoaderCircle, MessageSquare, MessageSquareDashed } from 'lucide-react'
 import { UNCATEGORIZED_ID, type Folder, type SessionMeta, type Tree } from '@shared/types'
 import {
@@ -16,6 +16,7 @@ import {
   useApp
 } from '../../store/appStore'
 import { useUi, type MenuItem } from '../../store/uiStore'
+import RenameInput from '../common/RenameInput'
 
 type DragItem = { kind: 'session' | 'folder'; id: string }
 let dragItem: DragItem | null = null
@@ -65,36 +66,6 @@ function moveTargets(tree: Tree, onPick: (folderId: string) => void, disabled: (
   }
   walk(null, 0)
   return items
-}
-
-function RenameInput({ initial, onDone }: { initial: string; onDone: (v: string | null) => void }): React.JSX.Element {
-  const [v, setV] = useState(initial)
-  const ref = useRef<HTMLInputElement>(null)
-  const done = useRef(false)
-  useEffect(() => {
-    ref.current?.focus()
-    ref.current?.select()
-  }, [])
-  const finish = (val: string | null): void => {
-    if (done.current) return
-    done.current = true
-    onDone(val)
-  }
-  return (
-    <input
-      ref={ref}
-      className="rename-input"
-      value={v}
-      onChange={(e) => setV(e.target.value)}
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation()
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) finish(v)
-        if (e.key === 'Escape') finish(null)
-      }}
-      onBlur={() => finish(v)}
-    />
-  )
 }
 
 /** 打开会话并把光标移到输入框（单击只打开并保持目录树焦点，以便按 Del 删除） */

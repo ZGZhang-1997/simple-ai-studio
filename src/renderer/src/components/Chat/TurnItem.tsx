@@ -1,7 +1,7 @@
 import { memo } from 'react'
-import { AlertCircle, Brain, ChevronDown, ChevronUp, Globe, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertCircle, Brain, ChevronDown, ChevronUp, Globe, Link2, Link2Off, RotateCcw, Trash2 } from 'lucide-react'
 import type { Turn } from '@shared/types'
-import { deleteTurn, regenerate, toggleTurn } from '../../store/appStore'
+import { deleteTurn, regenerate, setTurnExcluded, toggleTurn } from '../../store/appStore'
 import { confirmDialog } from '../../store/uiStore'
 import Markdown from './Markdown'
 import ReplyImage from './ReplyImage'
@@ -21,10 +21,22 @@ const fmtTime = (t: number): string =>
 function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React.JSX.Element {
   const { user, model } = turn
   const streaming = model.status === 'streaming'
+  const excluded = !!turn.excluded
+  const tag = excluded && (
+    <span className="excluded-tag" title="这一轮不会作为上下文传给模型，只作记录">
+      不作为上下文
+    </span>
+  )
 
   if (!expanded) {
     return (
-      <div className="turn collapsed" onClick={() => toggleTurn(sessionId, turn.id)} title="点击展开">
+      <div
+        className={`turn collapsed${excluded ? ' excluded' : ''}`}
+        data-turn={turn.id}
+        onClick={() => toggleTurn(sessionId, turn.id)}
+        title="点击展开"
+      >
+        {tag}
         <div className="collapsed-text">{user.text}</div>
         {model.status === 'error' && <AlertCircle className="collapsed-flag error" size="1em" />}
         {streaming && <span className="dots small" />}
@@ -49,7 +61,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
     : ''
 
   return (
-    <div className="turn">
+    <div className={`turn${excluded ? ' excluded' : ''}`} data-turn={turn.id}>
       <div className="msg user-msg">
         <div className="user-head">
           <div className="user-text">{user.text}</div>
@@ -60,11 +72,22 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
         </div>
         <div className="user-foot">
           <span className="msg-time">{fmtTime(user.createdAt)}</span>
+          {tag}
           <div className="spacer" />
           {isLast && !busy && (
             <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
               <RotateCcw size="1em" />
               <span>重新生成</span>
+            </button>
+          )}
+          {!streaming && (
+            <button
+              className="mini-btn"
+              title={excluded ? '之后的对话重新带上这一轮的提问和回复' : '之后的对话不再带上这一轮的提问和回复，只作记录'}
+              onClick={() => setTurnExcluded(sessionId, turn.id, !excluded)}
+            >
+              {excluded ? <Link2 size="1em" /> : <Link2Off size="1em" />}
+              <span>{excluded ? '恢复作为上下文' : '不作为上下文传入'}</span>
             </button>
           )}
           {!streaming && (
@@ -88,9 +111,10 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
         <div className="msg-model">{model.modelId}</div>
 
         {model.thoughts && (
-          <details className="thoughts" open={streaming && !model.text}>
+          // 默认收起，点击展开
+          <details className="thoughts">
             <summary>
-              <Brain size="1em" /> 思考过程
+              <Brain size="1em" /> {streaming && !model.text ? '思考中…' : '思考过程'}
             </summary>
             <Markdown text={model.thoughts} streaming={streaming} />
           </details>

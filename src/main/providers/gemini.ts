@@ -1,5 +1,5 @@
 import { net } from 'electron'
-import { effectiveThinkingLevel, PROVIDERS } from '@shared/providers'
+import { effectiveThinkingLevel, PROVIDERS, thinkingSpec } from '@shared/providers'
 import type { ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
@@ -16,7 +16,8 @@ function headers(config: ProviderConfig): Record<string, string> {
 function buildBody(
   params: ChatParams,
   systemInstruction: string | null,
-  contents: unknown[]
+  contents: unknown[],
+  includeThoughts: boolean
 ): Record<string, unknown> {
   const tools: unknown[] = []
   if (params.codeExecution) tools.push({ codeExecution: {} })
@@ -25,8 +26,12 @@ function buildBody(
 
   const body: Record<string, unknown> = { contents }
   if (systemInstruction?.trim()) body.systemInstruction = { parts: [{ text: systemInstruction }] }
+  const thinkingConfig: Record<string, unknown> = {}
   const thinkingLevel = effectiveThinkingLevel(params)?.toUpperCase()
-  if (thinkingLevel) body.generationConfig = { thinkingConfig: { thinkingLevel } }
+  if (thinkingLevel) thinkingConfig.thinkingLevel = thinkingLevel
+  // 思考模型默认不返回思考内容，需要明确要求
+  if (includeThoughts) thinkingConfig.includeThoughts = true
+  if (Object.keys(thinkingConfig).length) body.generationConfig = { thinkingConfig }
   if (tools.length) body.tools = tools
   return body
 }
@@ -106,12 +111,21 @@ export const geminiProvider: ChatProvider = {
     const contents = req.history.map((h) => ({ role: h.role, parts: [{ text: h.text }] }))
     const url = `${apiBase(provider)}/v1beta/models/${encodeURIComponent(params.model)}:streamGenerateContent?alt=sse`
 
-    const res = await net.fetch(url, {
-      method: 'POST',
-      headers: headers(provider),
-      body: JSON.stringify(buildBody(params, req.systemInstruction, contents)),
-      signal
-    })
+    const post = (includeThoughts: boolean): Promise<Response> =>
+      net.fetch(url, {
+        method: 'POST',
+        headers: headers(provider),
+        body: JSON.stringify(buildBody(params, req.systemInstruction, contents, includeThoughts)),
+        signal
+      })
+    const thinking = thinkingSpec(params.model) !== null
+    let res = await post(thinking)
+    if (thinking && res.status === 400) {
+      // 表中没有的模型可能不支持思考：不要求思考内容再试一次
+      const error = await readError(res)
+      if (!/think|thought/i.test(error)) throw new Error(error)
+      res = await post(false)
+    }
     if (!res.ok || !res.body) throw new Error(await readError(res))
 
     let usage: Usage | undefined

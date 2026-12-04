@@ -595,6 +595,27 @@ export function toggleTurn(sessionId: string, turnId: string): void {
   })
 }
 
+export function collapseTurn(sessionId: string, turnId: string): void {
+  set((s) => {
+    const cur = { ...(s.expanded[sessionId] ?? {}) }
+    delete cur[turnId]
+    return { expanded: { ...s.expanded, [sessionId]: cur } }
+  })
+}
+
+/** 设置某一轮是否作为上下文传入 */
+export function setTurnExcluded(sessionId: string, turnId: string, excluded: boolean): void {
+  updateSession(sessionId, (s) => ({
+    ...s,
+    turns: s.turns.map((t) => {
+      if (t.id !== turnId) return t
+      const { excluded: _e, ...rest } = t
+      return excluded ? { ...rest, excluded: true } : rest
+    })
+  }))
+  saveSessionSoon(sessionId)
+}
+
 export function setAllTurns(sessionId: string, expand: boolean): void {
   const s = get().sessions[sessionId]
   if (!s) return
@@ -610,11 +631,6 @@ export function deleteTurn(sessionId: string, turnId: string): void {
   saveSessionSoon(sessionId)
 }
 
-function makeTitle(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > 24 ? `${line.slice(0, 24)}…` : line || DEFAULT_SESSION_TITLE
-}
-
 export async function sendMessage(sessionId: string, text: string): Promise<void> {
   const s = get().sessions[sessionId]
   if (!s || get().streams[sessionId] || !text.trim()) return
@@ -628,11 +644,8 @@ export async function sendMessage(sessionId: string, text: string): Promise<void
   // 新一轮开始：之前的轮次全部收起，只展开当前轮
   set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turn.id]: true } } }))
 
-  const meta = get().tree.sessions.find((m) => m.id === sessionId)
-  const patch: Partial<SessionMeta> = { updatedAt: now }
-  const untitled = meta?.title === (meta?.temporary ? TEMP_SESSION_TITLE : DEFAULT_SESSION_TITLE)
-  if (meta && untitled && s.turns.length === 0) patch.title = makeTitle(text)
-  touchMeta(sessionId, patch)
+  // 会话名保持「新会话」，不用提问自动命名
+  touchMeta(sessionId, { updatedAt: now })
   saveSessionSoon(sessionId, 0)
   startStream(sessionId, turn.id)
 }
@@ -657,6 +670,7 @@ function startStream(sessionId: string, turnId: string): void {
   const idx = s.turns.findIndex((t) => t.id === turnId)
   const history: ChatHistoryItem[] = []
   for (const t of s.turns.slice(0, idx)) {
+    if (t.excluded) continue
     if ((t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim()) {
       history.push({ role: 'user', text: t.user.text }, { role: 'model', text: t.model.text, toolCalls: t.model.toolCalls })
     }

@@ -104,9 +104,13 @@ body.resizing {
   font-size: 0.82rem;
   cursor: pointer;
 }
-.mini-btn:hover {
+.mini-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
+}
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .link-btn {
   border: none;
@@ -588,8 +592,18 @@ input[type='radio'] {
 }
 .chat-count {
   font-size: 0.8rem;
-  color: var(--text-3);
+  color: var(--accent);
   white-space: nowrap;
+}
+.chat-toolbar .chat-title + .chat-rename-btn {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-left: -0.35rem;
+  color: var(--text-3);
+}
+.rename-input.chat-rename {
+  flex: 0 1 20rem;
+  font-weight: 600;
 }
 .chat-scroll {
   flex: 1;
@@ -650,6 +664,39 @@ input[type='radio'] {
   overflow: hidden;
   line-height: 1.55;
   padding-top: 0.05rem;
+}
+/* 不作为上下文传入的轮次：虚线边框和标签，只作记录 */
+.excluded-tag {
+  flex-shrink: 0;
+  padding: 0 0.4rem;
+  border-radius: 0.2rem;
+  background: var(--excluded-soft);
+  color: var(--excluded);
+  font-size: 0.75rem;
+  line-height: 1.35rem;
+  white-space: nowrap;
+}
+.turn.collapsed .excluded-tag {
+  margin-top: 0.05rem;
+}
+.user-foot .excluded-tag {
+  margin-left: 0.5rem;
+}
+.turn.excluded.collapsed,
+.turn.excluded .user-msg {
+  border-style: dashed;
+  border-color: var(--excluded);
+  background: transparent;
+}
+.turn.excluded.collapsed .collapsed-text,
+.turn.excluded .user-text {
+  color: var(--text-2);
+}
+.turn.excluded .model-msg {
+  margin-left: 0.9rem;
+  padding-left: 0.9rem;
+  border-left: 2px dashed var(--excluded);
+  border-radius: 0;
 }
 .collapsed-flag.error {
   color: var(--danger);
