@@ -100,13 +100,12 @@ body.resizing {
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-3);
+  color: var(--accent);
   font-size: 0.82rem;
   cursor: pointer;
 }
 .mini-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--accent-soft);
 }
 .mini-btn:disabled {
   opacity: 0.45;
@@ -569,6 +568,7 @@ input[type='radio'] {
 
 /* ================= 对话 ================= */
 .chat {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -612,8 +612,9 @@ input[type='radio'] {
   scrollbar-gutter: stable;
   min-height: 0;
 }
+/* 发送框浮在对话区下方（滚动条贯通到底），底部留出发送框的高度（--composer-h 由 ChatView 设置） */
 .chat-inner {
-  padding: 1.2rem calc(var(--chat-gap) - var(--scrollbar-w)) 2rem var(--chat-gap);
+  padding: 1.2rem calc(var(--chat-gap) - var(--scrollbar-w)) calc(var(--composer-h, 0px) + 1.2rem) var(--chat-gap);
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -688,6 +689,10 @@ input[type='radio'] {
   border-color: var(--excluded);
   background: transparent;
 }
+/* 停在顶部时需要不透明，内容从下面滚过 */
+.turn.excluded .user-msg {
+  background: var(--bg);
+}
 .turn.excluded.collapsed .collapsed-text,
 .turn.excluded .user-text {
   color: var(--text-2);
@@ -712,13 +717,12 @@ input[type='radio'] {
   border: none;
   border-radius: 1rem;
   background: transparent;
-  color: var(--text-3);
+  color: var(--accent);
   font-size: 0.8rem;
   cursor: pointer;
 }
 .turn.collapsed:hover .expand-btn {
-  background: var(--bg-hover);
-  color: var(--text);
+  background: var(--accent-soft);
 }
 .msg {
   padding: 0.7rem 0.9rem;
@@ -727,6 +731,29 @@ input[type='radio'] {
 .user-msg {
   background: var(--bg-user);
   border: 1px solid var(--border);
+}
+/* 展开的一轮：向下滚动时提问停在顶部，直到这一轮整体滚出 */
+.user-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  container-type: scroll-state;
+}
+/* 圆角外露出的内容用背景色盖住 */
+.user-sticky .user-msg {
+  box-shadow: 0 0 0 0.25rem var(--bg);
+}
+@container scroll-state(stuck: top) {
+  .user-sticky .user-msg {
+    box-shadow:
+      0 0 0 0.25rem var(--bg),
+      0 0.35rem 0.6rem -0.2rem rgba(0, 0, 0, 0.25);
+  }
+}
+/* 很长的提问在框内滚动，停在顶部时不至于占满窗口 */
+.user-sticky .user-text {
+  max-height: 40vh;
+  overflow-y: auto;
 }
 .model-msg {
   padding-top: 0.5rem;
@@ -883,8 +910,18 @@ input[type='radio'] {
 
 /* ================= 输入区 ================= */
 .composer {
-  flex-shrink: 0;
-  padding: 0 var(--chat-gap) 1rem;
+  position: absolute;
+  left: 0;
+  right: var(--scrollbar-w);
+  bottom: 0;
+  z-index: 5;
+  padding: 1rem calc(var(--chat-gap) - var(--scrollbar-w)) 1rem var(--chat-gap);
+  /* 上方渐隐，内容从发送框下面滚过 */
+  background: linear-gradient(to bottom, transparent, var(--bg) 1rem);
+  pointer-events: none;
+}
+.composer > * {
+  pointer-events: auto;
 }
 .composer-warn {
   display: flex;

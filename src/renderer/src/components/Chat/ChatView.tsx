@@ -9,10 +9,11 @@ import Composer from './Composer'
 /** 距底部小于该距离视为停在底部，生成过程中跟随新内容 */
 const STICK_GAP = 60
 
-/** 与对话区上下中线相交的展开轮次 */
+/** 与对话区上下中线相交的展开轮次（不含浮在下方的发送框） */
 function centerTurnId(el: HTMLElement): string | null {
   const r = el.getBoundingClientRect()
-  const mid = r.top + r.height / 2
+  const composer = el.parentElement?.querySelector<HTMLElement>('.composer')?.offsetHeight ?? 0
+  const mid = r.top + (r.height - composer) / 2
   for (const t of el.querySelectorAll<HTMLElement>('.turn:not(.collapsed)')) {
     const b = t.getBoundingClientRect()
     if (b.top <= mid && b.bottom >= mid) return t.dataset.turn ?? null
@@ -27,6 +28,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const title = useApp((s) => s.tree.sessions.find((m) => m.id === sessionId)?.title ?? '')
   const [renaming, setRenaming] = useState(false)
   const [centerId, setCenterId] = useState<string | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -105,12 +107,22 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     })
     ro.observe(el)
     if (inner) ro.observe(inner)
+    // 发送框浮在对话区上，对话区底部留出它的高度；发送框变高时停在底部的保持在底部
+    const root = rootRef.current
+    const composer = root?.querySelector<HTMLElement>('.composer')
+    const cro = new ResizeObserver(() => {
+      if (!root || !composer) return
+      root.style.setProperty('--composer-h', `${composer.offsetHeight}px`)
+      if (stick.current && !dragging) el.scrollTop = el.scrollHeight
+    })
+    if (composer) cro.observe(composer)
     return () => {
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('mousedown', onDown)
       window.removeEventListener('mouseup', onUp)
       cancelAnimationFrame(raf)
       ro.disconnect()
+      cro.disconnect()
     }
   }, [updateCenter])
 
@@ -121,7 +133,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     updateCenter()
   }, [expanded, updateCenter])
 
-  if (!session) return <div className="chat" />
+  if (!session) return <div className="chat" ref={rootRef} />
 
   const turns = session.turns
   const anyExpanded = turns.some((t) => expanded?.[t.id])
@@ -140,7 +152,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   }
 
   return (
-    <div className="chat">
+    <div className="chat" ref={rootRef}>
       <div className="chat-toolbar">
         {renaming ? (
           <RenameInput

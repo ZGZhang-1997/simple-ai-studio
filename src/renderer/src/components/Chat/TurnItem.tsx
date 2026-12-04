@@ -62,48 +62,54 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
 
   return (
     <div className={`turn${excluded ? ' excluded' : ''}`} data-turn={turn.id}>
-      <div className="msg user-msg">
-        <div className="user-head">
-          <div className="user-text">{user.text}</div>
-          <button className="mini-btn" title="收起" onClick={() => toggleTurn(sessionId, turn.id)}>
-            <ChevronUp size="1em" />
-            <span>收起</span>
-          </button>
-        </div>
-        <div className="user-foot">
-          <span className="msg-time">{fmtTime(user.createdAt)}</span>
-          {tag}
-          <div className="spacer" />
-          {isLast && !busy && (
-            <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
-              <RotateCcw size="1em" />
-              <span>重新生成</span>
+      <div className="user-sticky">
+        <div className="msg user-msg">
+          <div className="user-head">
+            <div className="user-text">{user.text}</div>
+            <button className="mini-btn" title="收起" onClick={() => toggleTurn(sessionId, turn.id)}>
+              <ChevronUp size="1em" />
+              <span>收起</span>
             </button>
-          )}
-          {!streaming && (
-            <button
-              className="mini-btn"
-              title={excluded ? '之后的对话重新带上这一轮的提问和回复' : '之后的对话不再带上这一轮的提问和回复，只作记录'}
-              onClick={() => setTurnExcluded(sessionId, turn.id, !excluded)}
-            >
-              {excluded ? <Link2 size="1em" /> : <Link2Off size="1em" />}
-              <span>{excluded ? '恢复作为上下文' : '不作为上下文传入'}</span>
-            </button>
-          )}
-          {!streaming && (
-            <button
-              className="mini-btn"
-              title="删除本轮"
-              onClick={async () => {
-                if (await confirmDialog('删除本轮对话', '将删除这一轮的提问与回复。', { danger: true, okText: '删除' })) {
-                  deleteTurn(sessionId, turn.id)
+          </div>
+          <div className="user-foot">
+            <span className="msg-time">{fmtTime(user.createdAt)}</span>
+            {tag}
+            <div className="spacer" />
+            {isLast && !busy && (
+              <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
+                <RotateCcw size="1em" />
+                <span>重新生成</span>
+              </button>
+            )}
+            {!streaming && (
+              <button
+                className="mini-btn"
+                title={
+                  excluded ? '之后的对话重新带上这一轮的提问和回复' : '之后的对话不再带上这一轮的提问和回复，只作记录'
                 }
-              }}
-            >
-              <Trash2 size="1em" />
-              <span>删除</span>
-            </button>
-          )}
+                onClick={() => setTurnExcluded(sessionId, turn.id, !excluded)}
+              >
+                {excluded ? <Link2 size="1em" /> : <Link2Off size="1em" />}
+                <span>{excluded ? '恢复作为上下文' : '不作为上下文传入'}</span>
+              </button>
+            )}
+            {!streaming && (
+              <button
+                className="mini-btn"
+                title="删除本轮"
+                onClick={async () => {
+                  if (
+                    await confirmDialog('删除本轮对话', '将删除这一轮的提问与回复。', { danger: true, okText: '删除' })
+                  ) {
+                    deleteTurn(sessionId, turn.id)
+                  }
+                }}
+              >
+                <Trash2 size="1em" />
+                <span>删除</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -128,7 +134,9 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
           </div>
         ) : null}
 
-        {model.images?.map((img, i) => <ReplyImage key={i} img={img} index={i} />)}
+        {model.images?.map((img, i) => (
+          <ReplyImage key={i} img={img} index={i} />
+        ))}
 
         {model.status === 'error' && (
           <div className="error-box">
@@ -160,7 +168,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
           </div>
         )}
 
-        {usageText && <div className="usage">token数：  {usageText}</div>}
+        {usageText && <div className="usage">token数： {usageText}</div>}
       </div>
     </div>
   )
