@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { applyProxy, registerIpc, titleBarOverlay } from './ipc'
+import { handlePreviewProtocol, PREVIEW_SCHEME, registerPreviewScheme } from './render'
 import { setupPaths } from './paths'
 import * as storage from './storage'
 
@@ -75,6 +76,13 @@ async function createWindow(): Promise<void> {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // HTML 预览中点击链接：在系统浏览器打开，不在预览框里跳转
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || e.frame?.parent !== win.webContents.mainFrame) return
+    if (e.url.startsWith(`${PREVIEW_SCHEME}:`)) return
+    e.preventDefault()
+    if (/^https?:\/\//i.test(e.url)) void shell.openExternal(e.url)
+  })
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) {
       e.preventDefault()
@@ -130,7 +138,9 @@ if (!setupPaths()) {
     }
   })
 
+  registerPreviewScheme()
   app.whenReady().then(async () => {
+    handlePreviewProtocol()
     await storage.initStorage()
     registerIpc()
     await createWindow()

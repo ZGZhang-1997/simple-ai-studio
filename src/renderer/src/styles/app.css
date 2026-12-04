@@ -797,11 +797,24 @@ input[type='radio'] {
   border-radius: var(--radius-sm);
   font-size: 0.85rem;
 }
+/* 模型生成的图片：默认较窄，「加宽」后占满对话区宽度 */
 .reply-image {
-  display: block;
-  max-width: 100%;
   margin: 0.6rem 0;
+}
+.reply-image img {
+  display: block;
+  max-width: min(100%, var(--image-w));
+  height: auto;
   border-radius: var(--radius-sm);
+}
+.reply-image.wide img {
+  width: 100%;
+  max-width: 100%;
+}
+.image-actions {
+  display: flex;
+  gap: 0.15rem;
+  margin-top: 0.2rem;
 }
 .sources-title {
   display: flex;

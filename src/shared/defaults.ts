@@ -29,6 +29,8 @@ export const newSessionParams = (s: Settings): ChatParams => ({
   systemPromptId: s.defaultPromptId ?? s.lastParams.systemPromptId
 })
 
+export const DEFAULT_PLANTUML_SERVER = 'https://www.plantuml.com/plantuml'
+
 export const defaultSettings = (): Settings => ({
   providers: Object.fromEntries(Object.keys(PROVIDERS).map((id) => [id, defaultProvider(id)])),
   proxy: { mode: 'system', url: '' },
@@ -36,6 +38,7 @@ export const defaultSettings = (): Settings => ({
   lastParams: defaultParams(),
   defaultPromptId: null,
   appearance: { theme: 'system', fontSize: 14 },
+  diagrams: { plantumlOnline: true, plantumlServer: DEFAULT_PLANTUML_SERVER },
   trash: { retention: '3m' },
   ui: { openTabs: [], activeTab: null, sidebarWidth: 260, collapsedFolders: [] }
 })

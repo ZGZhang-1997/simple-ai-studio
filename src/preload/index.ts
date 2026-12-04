@@ -24,6 +24,10 @@ const api: Api = {
   exportBackup: () => ipcRenderer.invoke('data:export'),
   importBackup: () => ipcRenderer.invoke('data:import'),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  renderDiagram: (kind, code, plantumlServer) => ipcRenderer.invoke('render:diagram', kind, code, plantumlServer),
+  htmlPreview: (html) => ipcRenderer.invoke('render:htmlPreview', html),
+  fetchText: (url) => ipcRenderer.invoke('net:fetchText', url),
+  saveImage: (name, variants) => ipcRenderer.invoke('file:saveImage', name, variants),
   onFlushRequest: (cb) => {
     ipcRenderer.on('app:flush', async () => {
       try {

@@ -4,6 +4,7 @@ import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, toggleTurn } from '../../store/appStore'
 import { confirmDialog } from '../../store/uiStore'
 import Markdown from './Markdown'
+import ReplyImage from './ReplyImage'
 
 interface Props {
   sessionId: string
@@ -91,21 +92,19 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
             <summary>
               <Brain size="1em" /> 思考过程
             </summary>
-            <Markdown text={model.thoughts} />
+            <Markdown text={model.thoughts} streaming={streaming} />
           </details>
         )}
 
         {model.text ? (
-          <Markdown text={model.text} />
+          <Markdown text={model.text} streaming={streaming} />
         ) : streaming ? (
           <div className="waiting">
             <span className="dots" />
           </div>
         ) : null}
 
-        {model.images?.map((img, i) => (
-          <img key={i} className="reply-image" src={`data:${img.mimeType};base64,${img.data}`} alt={`图片 ${i + 1}`} />
-        ))}
+        {model.images?.map((img, i) => <ReplyImage key={i} img={img} index={i} />)}
 
         {model.status === 'error' && (
           <div className="error-box">

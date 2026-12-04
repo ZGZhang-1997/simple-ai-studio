@@ -1,3 +1,5 @@
+import type { MainDiagramKind, RenderResult } from './diagrams'
+
 // ---------- 目录树 ----------
 export const UNCATEGORIZED_ID = 'uncategorized'
 export const UNCATEGORIZED_NAME = '未分类'
@@ -144,6 +146,12 @@ export interface Settings {
   /** 新会话的默认提示词；null 表示未指定，沿用 lastParams 中的 */
   defaultPromptId: string | null
   appearance: { theme: ThemeMode; fontSize: number }
+  /** 回复中的图表渲染 */
+  diagrams: {
+    /** PlantUML 无法离线渲染，开启后发送到 plantumlServer 生成图片 */
+    plantumlOnline: boolean
+    plantumlServer: string
+  }
   trash: { retention: TrashRetention }
   ui: {
     openTabs: string[]
@@ -225,6 +233,14 @@ export interface Api {
   exportBackup(): Promise<string | null>
   importBackup(): Promise<boolean>
   openExternal(url: string): Promise<void>
+  /** 在主进程渲染图表（后台线程或在线服务） */
+  renderDiagram(kind: MainDiagramKind, code: string, plantumlServer: string): Promise<RenderResult>
+  /** 生成 HTML 预览的地址（sas-preview://，在沙箱中运行） */
+  htmlPreview(html: string): Promise<string>
+  /** 获取在线数据（图表引用的数据文件） */
+  fetchText(url: string): Promise<string>
+  /** 弹出保存对话框保存图片；variants 是可选的格式（base64），返回保存的路径，取消时返回 null */
+  saveImage(name: string, variants: { ext: string; data: string }[]): Promise<string | null>
   /** 窗口关闭前调用：渲染进程在回调中保存所有未写盘的数据 */
   onFlushRequest(cb: () => Promise<void>): void
 }

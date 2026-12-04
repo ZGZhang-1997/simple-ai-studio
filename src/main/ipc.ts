@@ -1,5 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, session, shell } from 'electron'
 import { promises as fs } from 'node:fs'
+import { dirname, extname, join } from 'node:path'
+import type { MainDiagramKind } from '@shared/diagrams'
 import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
 import type {
   ChatEvent,
@@ -12,10 +14,12 @@ import type {
   Tree
 } from '@shared/types'
 import { testNetwork } from './network'
+import { createPreview, renderDiagram } from './render'
 import { getProvider } from './providers'
 import * as storage from './storage'
 
 const activeRequests = new Map<string, AbortController>()
+let lastSaveDir = ''
 let appliedProxy = ''
 
 export async function applyProxy(settings: Pick<Settings, 'proxy'>): Promise<void> {
@@ -113,6 +117,41 @@ export function registerIpc(): void {
     // 设置是延迟写盘的，先确保测试的是界面上当前的代理
     if (JSON.stringify(proxy) !== appliedProxy) await applyProxy({ proxy })
     return testNetwork(targets)
+  })
+
+  ipcMain.handle('render:diagram', (_e, kind: MainDiagramKind, code: string, plantumlServer: string) =>
+    renderDiagram(kind, code, plantumlServer)
+  )
+  ipcMain.handle('render:htmlPreview', (_e, html: string) => createPreview(html))
+
+  // 图表（Vega-Lite）引用的在线数据：经主进程获取，使用程序的代理设置
+  ipcMain.handle('net:fetchText', async (_e, url: string) => {
+    if (!/^https?:\/\//i.test(url)) throw new Error('只支持 http(s) 地址')
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
+    const text = await res.text()
+    if (text.length > 20 * 1024 * 1024) throw new Error('数据太大')
+    return text
+  })
+
+  ipcMain.handle('file:saveImage', async (e, name: string, variants: { ext: string; data: string }[]) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!variants.length) return null
+    const safeName = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 100) || 'image'
+    const dir = lastSaveDir || app.getPath('downloads')
+    const { canceled, filePath } = await dialog.showSaveDialog(win!, {
+      title: '保存图片',
+      defaultPath: join(dir, `${safeName}.${variants[0].ext}`),
+      filters: variants.map((v) => ({ name: v.ext.toUpperCase(), extensions: [v.ext] }))
+    })
+    if (canceled || !filePath) return null
+    const ext = extname(filePath).slice(1).toLowerCase().replace(/^jpg$/, 'jpeg')
+    const chosen = variants.find((v) => v.ext === ext)
+    // 文件名没有写对应的扩展名时，按第一个格式保存并补上扩展名
+    const out = chosen ? filePath : `${filePath}.${variants[0].ext}`
+    await fs.writeFile(out, Buffer.from((chosen ?? variants[0]).data, 'base64'))
+    lastSaveDir = dirname(out)
+    return out
   })
 
   ipcMain.handle('theme:set', (_e, mode: ThemeMode) => {

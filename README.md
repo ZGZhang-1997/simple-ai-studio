@@ -15,10 +15,18 @@
   - 新一轮开始生成时，之前的轮次自动收起，只显示提问（过长时省略）和「展开」按钮；
   - 打开历史会话时，所有轮次默认收起。
   - 文字区域和发送框与左右边界保持固定距离，宽度随窗口和侧边栏变化。
+  - 模型生成的图片默认显示得较窄，可「加宽」到对话区宽度，可「下载」（选择保存位置，保持原格式）。
+- **图表渲染**：回复中以下代码块默认显示渲染结果，可点「显示原代码」切换，渲染失败时显示原因和代码。生成中的回复里，代码块结束后才渲染。图表可「加宽」「下载」（PNG 或 SVG）。
+  - 本机离线渲染：Mermaid、Graphviz / DOT、D2、SVG、Vega-Lite（也识别带 Vega-Lite `$schema` 的 json）、LaTeX — TikZ、LaTeX — PGFPlots（`tikz`、`pgfplots`，以及含 tikzpicture 的 `latex`/`tex`）、Typst；
+  - HTML + CSS + JavaScript：在沙箱预览框中运行（独立来源，不能访问程序和本机文件），预览框可拖动右下角调整高度，其中的链接用系统浏览器打开；
+  - PlantUML：需要 Java，程序内无法离线渲染，默认发送到 PlantUML 官方服务器生成图片（设置 → 外观 → 图表渲染 中可关闭或改用自己部署的服务器）；
+  - Asymptote：需要本机安装 Asymptote（及 LaTeX、dvisvgm），未安装时提示；
+  - TikZ / PGFPlots 使用内置的 TeX 引擎（node-tikzjax），只支持其自带的宏包（tikz、pgfplots、amsmath、amssymb、circuitikz、tikz-cd、chemfig 等），不支持中文；
+  - Vega-Lite 引用的在线数据经程序的代理设置获取，相对路径（如 `data/cars.json`）按 vega-datasets 解析。
 - **模型设置**：模型、系统提示词和以下设置，每个会话单独保存；新会话沿用上一次关闭的会话页面（退出程序时为当前页面）。模型下拉框按厂商分组，列出已填写 API Key 的厂商的模型。其余参数一律不传，使用模型默认值。
   - Gemini：代码执行、Google 搜索、URL 上下文的开关；思考等级单独一个下拉框（模型默认的等级标有「（默认）」，不支持设置的模型不显示）；
   - DeepSeek：联网搜索、读链接的开关（官方文档只说明 `deepseek-flash` 支持）。
-- **设置**（左下角，Ctrl+,）：模型api配置（顶部选择厂商，分别配置 API Key、API 地址、测试连接、模型列表）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、系统提示词管理、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份）。
+- **设置**（左下角，Ctrl+,）：模型api配置（顶部选择厂商，分别配置 API Key、API 地址、测试连接、模型列表）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、系统提示词管理、外观（浅色/深色/跟随系统、字号、图表渲染）、数据（打开目录、导出/导入备份）。
 
 ## 开发
 
@@ -57,5 +65,7 @@ npm run dist       # 打包免安装压缩包 → dist/Simple-AI-Studio-<版本>
 2. 在 `src/main/providers/index.ts` 中注册；
 3. 在 `src/shared/providers.ts` 的 `PROVIDERS` 中加入默认配置和界面文案；
 4. 在 `src/renderer/src/components/Chat/ParamsPanel.tsx` 中加入该厂商的设置项。
+
+图表渲染：识别规则在 `src/shared/diagrams.ts`；Mermaid、Vega-Lite 在界面中渲染（`src/renderer/src/lib/diagrams.ts`），其余在主进程的后台线程中渲染（`src/main/render/`），HTML 预览通过 `sas-preview://` 协议提供。
 
 Gemini 出新模型时，在 `src/shared/providers.ts` 的 `THINKING` 中补充其思考等级和默认等级（接口不提供这些信息）；未补充的模型显示通用等级。
