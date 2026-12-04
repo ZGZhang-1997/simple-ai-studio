@@ -139,12 +139,19 @@ export type ProxyMode = 'system' | 'direct' | 'custom'
 /** 回收站保存时间 */
 export type TrashRetention = '1w' | '1m' | '3m' | '6m' | '1y' | 'never'
 
+export interface RecentParams {
+  sessionId: string
+  params: ChatParams
+}
+
 export interface Settings {
   providers: Record<string, ProviderConfig>
   proxy: { mode: ProxyMode; url: string }
   systemPrompts: SystemPrompt[]
-  /** 上一次关闭的会话页面的模型和设置，新会话沿用 */
+  /** 上一次关闭的会话页面的模型和设置；还没有 recentParams 记录时新会话沿用 */
   lastParams: ChatParams
+  /** 最近发送过文字的会话及发送时的模型和设置，最近的在前，每个会话一项 */
+  recentParams: RecentParams[]
   /** 新会话的默认提示词；null 表示未指定，沿用 lastParams 中的 */
   defaultPromptId: string | null
   appearance: { theme: ThemeMode; fontSize: number }

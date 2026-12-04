@@ -1,5 +1,12 @@
 import { create } from 'zustand'
-import { defaultSettings, defaultTree, newSessionParams, normalizeParams } from '@shared/defaults'
+import {
+  defaultSettings,
+  defaultTree,
+  newSessionParams as paramsFromSettings,
+  normalizeParams,
+  RECENT_PARAMS_KEEP,
+  RECENT_SESSIONS
+} from '@shared/defaults'
 import {
   DEFAULT_SESSION_TITLE,
   TEMP_SESSION_TITLE,
@@ -138,11 +145,46 @@ export async function init(): Promise<void> {
     })
   )
   set({ ready: true, settings, tree: st.tree, dataDir: st.dataDir, version: st.version, sessions })
+  void seedRecentParams()
   api.onChatEvent(handleChatEvent)
   api.onFlushRequest(flushOnClose)
   // 清除回收站中超过保存时间的内容：启动时一次，之后每小时检查
   void purgeExpiredTrash()
   setInterval(() => void purgeExpiredTrash(), 3600_000)
+}
+
+/** 新会话的初始参数（只参照仍在目录树中的会话） */
+function newSessionParams(settings: Settings): ChatParams {
+  const ids = new Set(get().tree.sessions.map((m) => m.id))
+  return paramsFromSettings(settings, (id) => ids.has(id))
+}
+
+/** 记下发送时会话的模型和设置，供新会话参照 */
+function recordParams(sessionId: string, params: ChatParams): void {
+  updateSettings((s) => ({
+    ...s,
+    recentParams: [{ sessionId, params }, ...s.recentParams.filter((r) => r.sessionId !== sessionId)].slice(
+      0,
+      RECENT_PARAMS_KEEP
+    )
+  }))
+}
+
+/**
+ * 升级前没有发送记录：用最近更新过的几个有对话的会话补上，
+ * 这样升级后的第一个新会话就按最近的会话决定设置
+ */
+async function seedRecentParams(): Promise<void> {
+  if (get().settings.recentParams.length) return
+  const metas = [...get().tree.sessions].sort((a, b) => b.updatedAt - a.updatedAt)
+  const found: { sessionId: string; params: ChatParams }[] = []
+  for (const m of metas) {
+    if (found.length >= RECENT_SESSIONS) break
+    const data = get().sessions[m.id] ?? (await api.loadSession(m.id).catch(() => null))
+    if (data?.turns?.length) found.push({ sessionId: m.id, params: normalizeParams(data.params) })
+  }
+  // 加载期间已经发送过的以实际记录为准
+  if (found.length && !get().settings.recentParams.length) updateSettings((s) => ({ ...s, recentParams: found }))
 }
 
 /** 内容文件缺失或损坏的会话：显示为空，但不能当作空会话自动删除 */
@@ -646,6 +688,7 @@ export async function sendMessage(sessionId: string, text: string): Promise<void
 
   // 会话名保持「新会话」，不用提问自动命名
   touchMeta(sessionId, { updatedAt: now })
+  recordParams(sessionId, s.params)
   saveSessionSoon(sessionId, 0)
   startStream(sessionId, turn.id)
 }

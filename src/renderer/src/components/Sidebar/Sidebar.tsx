@@ -37,7 +37,7 @@ export default function Sidebar(): React.JSX.Element {
       <div className="explorer-head">
         <span>会话</span>
         <div className="explorer-tools">
-          <button className="icon-btn" title="新建文件夹（选中文件夹时建在其中）" onClick={onNewFolder}>
+          <button className="icon-btn" title="新建文件夹" onClick={onNewFolder}>
             <FolderPlus size="1.05em" />
           </button>
           <button className="icon-btn" title="全部折叠，连续点击逐层展开" onClick={cycleFolderLevels}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, Folder as FolderIcon, FolderOpen, Inbox, LoaderCircle, MessageSquare, MessageSquareDashed } from 'lucide-react'
 import { UNCATEGORIZED_ID, type Folder, type SessionMeta, type Tree } from '@shared/types'
 import {
@@ -75,6 +75,9 @@ async function openAndFocus(id: string): Promise<void> {
 }
 
 const indentStyle = (depth: number): React.CSSProperties => ({ paddingLeft: `${0.5 + depth * 0.9}rem` })
+/** 行的缩进：子项的背景和选中框从上级层级线的右侧开始，内容位置与 indentStyle 相同 */
+const rowStyle = (depth: number): React.CSSProperties =>
+  depth === 0 ? { paddingLeft: '0.5rem' } : { marginLeft: `${depth * 0.9 + 0.2}rem`, paddingLeft: '0.3rem' }
 /** 层级线的位置：对齐文件夹行的箭头 */
 const guideStyle = (depth: number): React.CSSProperties =>
   ({ '--guide-x': `${0.5 + depth * 0.9}rem` }) as React.CSSProperties
@@ -105,7 +108,7 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
   return (
     <div
       className={`tree-row session-row${active ? ' active' : ''}${selected ? ' selected' : ''}`}
-      style={indentStyle(depth)}
+      style={rowStyle(depth)}
       draggable={!renaming}
       onDragStart={(e) => {
         dragItem = { kind: 'session', id: meta.id }
@@ -159,6 +162,8 @@ function FolderNode({
   const selected = useUi((s) => s.selected?.id === folder.id)
   const { setRenaming, openMenu, select } = useUi.getState()
   const [dropOver, setDropOver] = useState(false)
+  /** 按下鼠标前是否已选中（按下时获得焦点就会选中，所以须在按下时记录） */
+  const wasSelected = useRef(false)
   const isUncat = folder.id === UNCATEGORIZED_ID
   const subFolders = index.childFolders.get(folder.id) ?? []
   const sessions = index.folderSessions.get(folder.id) ?? []
@@ -190,7 +195,7 @@ function FolderNode({
     <div className="tree-folder">
       <div
         className={`tree-row folder-row${dropOver ? ' drop-over' : ''}${isUncat ? ' uncategorized' : ''}${selected ? ' selected' : ''}`}
-        style={indentStyle(depth)}
+        style={rowStyle(depth)}
         draggable={!isUncat && !renaming}
         onDragStart={(e) => {
           dragItem = { kind: 'folder', id: folder.id }
@@ -216,9 +221,12 @@ function FolderNode({
           dragItem = null
         }}
         onFocus={() => select({ kind: 'folder', id: folder.id })}
+        onMouseDown={() => (wasSelected.current = useUi.getState().selected?.id === folder.id)}
+        // 第一下只选中，已选中时再点才展开或收起
         onClick={() => {
-          select({ kind: 'folder', id: folder.id })
-          toggleFolder(folder.id)
+          if (wasSelected.current) toggleFolder(folder.id)
+          else select({ kind: 'folder', id: folder.id })
+          wasSelected.current = true
         }}
         onContextMenu={onMenu}
         onKeyDown={(e) => e.key === 'F2' && !isUncat && setRenaming(folder.id)}
