@@ -109,6 +109,8 @@ export interface SessionData {
   id: string
   params: ChatParams
   turns: Turn[]
+  /** 隐藏展开轮次左侧的目录（默认显示） */
+  hideToc?: boolean
 }
 
 // ---------- 设置 ----------

@@ -649,6 +649,15 @@ export function toggleTurn(sessionId: string, turnId: string): void {
   })
 }
 
+/** 显示或隐藏本会话展开轮次左侧的目录 */
+export function setSessionToc(sessionId: string, show: boolean): void {
+  updateSession(sessionId, (s) => {
+    const { hideToc: _h, ...rest } = s
+    return show ? rest : { ...rest, hideToc: true }
+  })
+  saveSessionSoon(sessionId)
+}
+
 /** 设置某一轮是否作为上下文传入 */
 export function setTurnExcluded(sessionId: string, turnId: string, excluded: boolean): void {
   updateSession(sessionId, (s) => ({

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, MessageSquarePlus, Pencil, Sparkles } from 'lucide-react'
-import { makeSessionPermanent, renameSession, setAllTurns, useApp } from '../../store/appStore'
+import { ChevronsDownUp, ChevronsUpDown, MessageSquarePlus, Pencil, Sparkles, TableOfContents } from 'lucide-react'
+import { makeSessionPermanent, renameSession, setAllTurns, setSessionToc, useApp } from '../../store/appStore'
 import RenameInput from '../common/RenameInput'
 import TurnItem from './TurnItem'
 import Composer from './Composer'
@@ -76,6 +76,8 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     window.addEventListener('mouseup', onUp)
     // 拖动分割线、缩放窗口、图表渲染完成等使内容高度变化时：原本停在底部的保持在底部
     const ro = new ResizeObserver(() => {
+      // 目录的最大高度按对话区高度计算
+      rootRef.current?.style.setProperty('--chat-h', `${el.clientHeight}px`)
       if (stick.current && !dragging) el.scrollTop = el.scrollHeight
     })
     ro.observe(el)
@@ -108,6 +110,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
 
   const turns = session.turns
   const anyExpanded = turns.some((t) => expanded?.[t.id])
+  const showToc = !session.hideToc
 
   return (
     <div className="chat" ref={rootRef}>
@@ -133,6 +136,16 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
         )}
         {turns.length > 0 && <span className="chat-count">共 {turns.length} 轮对话</span>}
         <div className="spacer" />
+        {turns.length > 0 && (
+          <button
+            className="mini-btn"
+            onClick={() => setSessionToc(sessionId, !showToc)}
+            title={showToc ? '隐藏展开的对话左侧的目录（仅本会话）' : '在展开的对话左侧显示目录（仅本会话）'}
+          >
+            <TableOfContents size="1em" />
+            <span>{showToc ? '隐藏目录' : '显示目录'}</span>
+          </button>
+        )}
         {turns.length > 0 && (
           <button
             className="mini-btn"
@@ -171,6 +184,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
                 expanded={!!expanded?.[t.id]}
                 isLast={i === turns.length - 1}
                 busy={busy}
+                showToc={showToc}
               />
             ))
           )}

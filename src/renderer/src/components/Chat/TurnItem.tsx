@@ -1,10 +1,11 @@
-import { memo } from 'react'
+import { memo, useRef } from 'react'
 import { AlertCircle, Brain, ChevronDown, ChevronUp, Globe, Link2, Link2Off, RotateCcw, Trash2 } from 'lucide-react'
 import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, setTurnExcluded, toggleTurn } from '../../store/appStore'
 import { confirmDialog } from '../../store/uiStore'
 import Markdown from './Markdown'
 import ReplyImage from './ReplyImage'
+import ReplyToc from './ReplyToc'
 
 interface Props {
   sessionId: string
@@ -13,13 +14,16 @@ interface Props {
   isLast: boolean
   /** 本会话是否有请求正在生成 */
   busy: boolean
+  /** 在回复左侧显示目录 */
+  showToc: boolean
 }
 
 const fmtTime = (t: number): string =>
   new Date(t).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React.JSX.Element {
+function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Props): React.JSX.Element {
   const { user, model } = turn
+  const bodyRef = useRef<HTMLDivElement>(null)
   const streaming = model.status === 'streaming'
   const excluded = !!turn.excluded
   const tag = excluded && (
@@ -113,62 +117,68 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy }: Props): React
         </div>
       </div>
 
-      <div className="msg model-msg">
-        <div className="msg-model">{model.modelId}</div>
+      <div className="model-wrap">
+        <div className="msg model-msg">
+          <div className="msg-model">{model.modelId}</div>
 
-        {model.thoughts && (
-          // 默认收起，点击展开
-          <details className="thoughts">
-            <summary>
-              <Brain size="1em" /> {streaming && !model.text ? '思考中…' : '思考过程'}
-            </summary>
-            <Markdown text={model.thoughts} streaming={streaming} />
-          </details>
-        )}
+          {model.thoughts && (
+            // 默认收起，点击展开
+            <details className="thoughts">
+              <summary>
+                <Brain size="1em" /> {streaming && !model.text ? '思考中…' : '思考过程'}
+              </summary>
+              <Markdown text={model.thoughts} streaming={streaming} />
+            </details>
+          )}
 
-        {model.text ? (
-          <Markdown text={model.text} streaming={streaming} />
-        ) : streaming ? (
-          <div className="waiting">
-            <span className="dots" />
-          </div>
-        ) : null}
-
-        {model.images?.map((img, i) => (
-          <ReplyImage key={i} img={img} index={i} />
-        ))}
-
-        {model.status === 'error' && (
-          <div className="error-box">
-            <AlertCircle size="1.05em" />
-            <span>{model.error || '请求失败'}</span>
-          </div>
-        )}
-        {model.status === 'stopped' && <div className="note">— 已停止生成 —</div>}
-
-        {model.sources && model.sources.length > 0 && (
-          <div className="sources">
-            <div className="sources-title">
-              <Globe size="0.95em" /> 参考来源
+          {model.text ? (
+            <div className="reply-body" ref={bodyRef}>
+              <Markdown text={model.text} streaming={streaming} />
             </div>
-            {model.sources.map((s, i) => (
-              <a
-                key={s.uri}
-                href={s.uri}
-                className="source-link"
-                title={s.uri}
-                onClick={(e) => {
-                  e.preventDefault()
-                  void window.api.openExternal(s.uri)
-                }}
-              >
-                {i + 1}. {s.title}
-              </a>
-            ))}
-          </div>
-        )}
+          ) : streaming ? (
+            <div className="waiting">
+              <span className="dots" />
+            </div>
+          ) : null}
 
-        {usageText && <div className="usage">token数： {usageText}</div>}
+          {model.images?.map((img, i) => (
+            <ReplyImage key={i} img={img} index={i} />
+          ))}
+
+          {model.status === 'error' && (
+            <div className="error-box">
+              <AlertCircle size="1.05em" />
+              <span>{model.error || '请求失败'}</span>
+            </div>
+          )}
+          {model.status === 'stopped' && <div className="note">— 已停止生成 —</div>}
+
+          {model.sources && model.sources.length > 0 && (
+            <div className="sources">
+              <div className="sources-title">
+                <Globe size="0.95em" /> 参考来源
+              </div>
+              {model.sources.map((s, i) => (
+                <a
+                  key={s.uri}
+                  href={s.uri}
+                  className="source-link"
+                  title={s.uri}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    void window.api.openExternal(s.uri)
+                  }}
+                >
+                  {i + 1}. {s.title}
+                </a>
+              ))}
+            </div>
+          )}
+
+          {usageText && <div className="usage">token数： {usageText}</div>}
+        </div>
+        {/* 放在正文之后，读取标题时正文的 ref 已经挂上；由样式排到左侧 */}
+        {showToc && <ReplyToc bodyRef={bodyRef} text={model.text} />}
       </div>
     </div>
   )
