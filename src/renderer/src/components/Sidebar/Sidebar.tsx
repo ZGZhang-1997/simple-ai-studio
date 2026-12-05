@@ -10,9 +10,14 @@ export default function Sidebar(): React.JSX.Element {
   const openTrash = useUi((s) => s.openTrash)
   const trashCount = useApp((s) => s.tree.trash.length)
 
-  const onNewFolder = (): void => {
+  /** 选中（高亮）的文件夹；看不见（上级已折叠）时不算 */
+  const selectedFolder = (): string | null => {
     const { selected } = useUi.getState()
-    setRenaming(createFolder(newFolderParent(selected?.kind === 'folder' ? selected.id : null)))
+    return newFolderParent(selected?.kind === 'folder' ? selected.id : null)
+  }
+
+  const onNewFolder = (): void => {
+    setRenaming(createFolder(selectedFolder()))
   }
 
   return (
@@ -21,7 +26,12 @@ export default function Sidebar(): React.JSX.Element {
         <span className="app-name">Simple AI Studio</span>
       </div>
       <div className="sidebar-new">
-        <button className="new-chat-btn" onClick={() => void createSession()} title="新建会话 (Ctrl+N)">
+        {/* 选中文件夹时建在其中，否则放入「未分类」（标签栏的 + 和 Ctrl+N 始终放入「未分类」） */}
+        <button
+          className="new-chat-btn"
+          onClick={() => void createSession(selectedFolder() ?? UNCATEGORIZED_ID)}
+          title="新建会话"
+        >
           <MessageSquarePlus size="1.15em" />
           <span>新建会话</span>
         </button>
