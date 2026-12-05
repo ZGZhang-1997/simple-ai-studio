@@ -15,7 +15,7 @@ function headingText(h: HTMLElement): string {
   return (c.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
-/** 列表项开头的加粗文字（如「1. **Mermaid**（最主流）」中的 Mermaid）；不是加粗开头时为 null */
+/** 列表项或段落开头的加粗文字（如「1. **Mermaid**（最主流）」中的 Mermaid）；不是加粗开头时为 null */
 function leadingBold(li: HTMLElement): HTMLElement | null {
   let node: Node | null = li.firstChild
   for (;;) {
@@ -29,10 +29,26 @@ function leadingBold(li: HTMLElement): HTMLElement | null {
   }
 }
 
-/** 目录条目：所有标题，以及最外层列表中以加粗文字开头的项（层级在其上方标题之下） */
-const ENTRY_SELECTOR = ['h1, h2, h3, h4, h5, h6', ':scope > .markdown > ol > li', ':scope > .markdown > ul > li'].join(
-  ', '
-)
+/**
+ * 汉字或阿拉伯数字序号开头的文字：一、 / （一） / 第一章 / 1. / 1、 / (1) / 1.2 xxx
+ */
+const NUMBERED =
+  /^(?:第[一二三四五六七八九十百零〇\d]+[章节部分步条篇]|[一二三四五六七八九十百零〇]+[、.．]|[（(][一二三四五六七八九十百零〇\d]+[)）]|\d+(?:\.\d+)*[、.．)）]|\d+(?:\.\d+)+\s)/
+
+/**
+ * 目录条目：
+ *  - 所有 Markdown 标题（h1–h6）；
+ *  - 最外层有序列表中以加粗文字开头的项（如「1. **Mermaid**（最主流）」）；
+ *  - 最外层无序列表项或段落，开头的加粗文字带汉字/阿拉伯数字序号（如「**一、安装方法**」）。
+ * 没有序号的加粗项（如「**主要优势：**」下的「**极简 API**」）不收入。
+ * 加粗项的层级在其上方标题之下一级。
+ */
+const ENTRY_SELECTOR = [
+  'h1, h2, h3, h4, h5, h6',
+  ':scope > .markdown > ol > li',
+  ':scope > .markdown > ul > li',
+  ':scope > .markdown > p'
+].join(', ')
 
 function readEntries(body: HTMLElement): Item[] {
   const out: Item[] = []
@@ -47,10 +63,10 @@ function readEntries(body: HTMLElement): Item[] {
     if (!bold) continue
     let text = headingText(bold).replace(/[:：]\s*$/, '')
     const list = el.parentElement
-    if (list?.tagName === 'OL') {
+    if (el.tagName === 'LI' && list?.tagName === 'OL') {
       const start = Number(list.getAttribute('start') ?? 1)
       text = `${start + [...list.children].indexOf(el)}. ${text}`
-    }
+    } else if (!NUMBERED.test(text)) continue
     if (text) out.push({ el, text, level: headingLevel + 1 })
   }
   return out
