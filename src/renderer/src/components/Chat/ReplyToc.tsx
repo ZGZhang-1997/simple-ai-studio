@@ -76,7 +76,8 @@ function readEntries(body: HTMLElement): Item[] {
 function anchorOffset(turn: HTMLElement): number {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
   const prompt = turn.querySelector<HTMLElement>('.user-sticky')?.offsetHeight ?? 0
-  return 0.6 * rem + prompt + 0.8 * rem
+  // 提问停在顶部时上移 1px（与 CSS 的 --sticky-top 一致）
+  return -1 + prompt + 0.8 * rem
 }
 
 /**

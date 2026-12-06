@@ -276,18 +276,21 @@ input[type='radio'] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 「新建会话」按钮的上下边与会话名条（.chat-toolbar）的上下边对齐 */
 .sidebar-new {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  padding: 0.25rem 0.75rem 0.6rem;
+  padding: 0 0.75rem 0.6rem;
 }
 .new-chat-btn {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  height: 2.4rem;
+  /* 与会话名条同高 */
+  height: 2.5rem;
+  flex-shrink: 0;
   padding: 0 0.85rem;
   border: 1px solid var(--border-strong);
   border-radius: 2rem;
@@ -447,14 +450,14 @@ input[type='radio'] {
   outline: none;
   font-size: 0.93rem;
 }
-/* 上边的分隔线与发送框上边对齐：高度 = 发送框高度 + 发送框到底边的距离 */
+/* 两个按钮在与发送框同高的区域内居中；上边的分隔线比发送框上边再高出发送框到底边的距离 */
 .sidebar-foot {
-  height: calc(var(--composer-box-h) + var(--chat-gap));
+  height: calc(var(--composer-box-h) + 2 * var(--chat-gap));
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 0.25rem;
-  padding: 0 0.6rem var(--chat-gap);
+  padding: var(--chat-gap) 0.6rem var(--chat-gap);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -760,7 +763,7 @@ input[type='radio'] {
   gap: 0.6rem;
   padding: 0.55rem 0.6rem 0.55rem 0.7rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-box);
   background: var(--bg-user);
   cursor: pointer;
 }
@@ -844,11 +847,12 @@ input[type='radio'] {
 .user-msg {
   background: var(--bg-user);
   border: 1px solid var(--border);
+  border-radius: var(--radius-box);
 }
-/* 展开的一轮：向下滚动时提问停在顶部（与顶栏之间留出与轮次间隔相同的空隙），直到这一轮整体滚出 */
+/* 展开的一轮：向下滚动时提问停在顶部（上边框与会话名条的下边线重合），直到这一轮整体滚出 */
 .user-sticky {
   position: sticky;
-  top: 0.6rem;
+  top: var(--sticky-top);
   z-index: 3;
   container-type: scroll-state;
 }
@@ -858,7 +862,7 @@ input[type='radio'] {
 }
 @container scroll-state(stuck: top) {
   .user-sticky .user-msg {
-    /* 上方空隙也用背景色盖住，内容不从那里透出 */
+    /* 往上再盖一层背景色：上方两个圆角外的空隙不透出下面滚过的内容 */
     box-shadow:
       0 0 0 0.25rem var(--bg),
       0 -0.6rem 0 0.25rem var(--bg),
@@ -913,8 +917,8 @@ body.resizing .toc-resizer.active {
 .toc-inner {
   /* 停在顶部的提问下方 */
   position: sticky;
-  top: calc(0.6rem + var(--prompt-h, 0px) + 0.8rem);
-  max-height: calc(var(--chat-h, 100vh) - 0.6rem - var(--prompt-h, 0px) - 0.8rem - var(--composer-h, 0px) - 0.6rem);
+  top: calc(var(--sticky-top) + var(--prompt-h, 0px) + 0.8rem);
+  max-height: calc(var(--chat-h, 100vh) - var(--sticky-top) - var(--prompt-h, 0px) - 0.8rem - var(--composer-h, 0px) - 0.6rem);
   overflow-y: auto;
 }
 .toc-title {
@@ -1136,7 +1140,7 @@ body.resizing .toc-resizer.active {
 .composer-box {
   position: relative;
   border: 1px solid var(--border-strong);
-  border-radius: 1rem;
+  border-radius: var(--radius-box);
   background: var(--bg-input);
   padding: 0.6rem 0.6rem 0.45rem 0.9rem;
   transition: border-color 0.15s;
