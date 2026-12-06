@@ -644,7 +644,7 @@ input[type='radio'] {
   align-items: center;
   gap: 0.6rem;
   height: 2.5rem;
-  padding: 0 1rem 0 1.4rem;
+  padding: 0 1rem;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -660,14 +660,47 @@ input[type='radio'] {
   color: var(--accent);
   white-space: nowrap;
 }
+/* 左右两组从 0 起平分剩余宽度（内容放不下时按内容宽），中间的会话名因此居中 */
+.chat-toolbar-side {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.chat-toolbar-side.right {
+  justify-content: flex-end;
+}
+/* 按钮和轮数不换行、不被挤压，会话名过长时由会话名省略 */
+.chat-toolbar-side > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* 会话名本身居中：左右各留出笔形按钮的宽度，按钮放在右侧留白处 */
+.chat-toolbar-center {
+  flex: 0 1 auto;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.75rem;
+}
+.chat-toolbar-center.renaming {
+  flex: 0 1 20rem;
+  padding: 0;
+}
 .chat-toolbar .chat-title + .chat-rename-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
   width: 1.6rem;
   height: 1.6rem;
-  margin-left: -0.35rem;
   color: var(--text-3);
 }
 .rename-input.chat-rename {
-  flex: 0 1 20rem;
+  flex: 1 1 auto;
+  min-width: 0;
   font-weight: 600;
 }
 .chat-scroll {

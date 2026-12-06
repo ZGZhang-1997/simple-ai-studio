@@ -116,57 +116,63 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   return (
     <div className="chat" ref={rootRef} style={{ '--toc-w': `${tocWidth}px` } as React.CSSProperties}>
       <div className="chat-toolbar">
-        {renaming ? (
-          <RenameInput
-            className="rename-input chat-rename"
-            initial={title}
-            onDone={(v) => {
-              setRenaming(false)
-              if (v !== null) renameSession(sessionId, v)
-            }}
-          />
-        ) : (
-          <>
-            <span className="chat-title" title={title}>
-              {title}
-            </span>
-            <button className="icon-btn chat-rename-btn" title="重命名会话" onClick={() => setRenaming(true)}>
-              <Pencil size="0.9em" />
+        {/* 左右两组等宽，会话名居中 */}
+        <div className="chat-toolbar-side">
+          {turns.length > 0 && (
+            <button
+              className="mini-btn"
+              onClick={() => setSessionToc(sessionId, !showToc)}
+              title={showToc ? '隐藏展开的对话左侧的目录（仅本会话）' : '在展开的对话左侧显示目录（仅本会话）'}
+            >
+              <TableOfContents size="1em" />
+              <span>{showToc ? '隐藏目录' : '显示目录'}</span>
             </button>
-          </>
-        )}
-        {turns.length > 0 && <span className="chat-count">共 {turns.length} 轮对话</span>}
-        <div className="spacer" />
-        {turns.length > 0 && (
-          <button
-            className="mini-btn"
-            onClick={() => setSessionToc(sessionId, !showToc)}
-            title={showToc ? '隐藏展开的对话左侧的目录（仅本会话）' : '在展开的对话左侧显示目录（仅本会话）'}
-          >
-            <TableOfContents size="1em" />
-            <span>{showToc ? '隐藏目录' : '显示目录'}</span>
-          </button>
-        )}
-        {turns.length > 0 && (
-          <button
-            className="mini-btn"
-            onClick={() => setAllTurns(sessionId, !anyExpanded)}
-            title={anyExpanded ? '全部收起' : '全部展开'}
-          >
-            {anyExpanded ? <ChevronsDownUp size="1em" /> : <ChevronsUpDown size="1em" />}
-            <span>{anyExpanded ? '全部收起' : '全部展开'}</span>
-          </button>
-        )}
-        {temporary && (
-          <button
-            className="mini-btn"
-            onClick={() => makeSessionPermanent(sessionId)}
-            title="转为正式会话：关闭标签页时不再送入回收站"
-          >
-            <MessageSquarePlus size="1em" />
-            <span>转为正式会话</span>
-          </button>
-        )}
+          )}
+        </div>
+        <div className={`chat-toolbar-center${renaming ? ' renaming' : ''}`}>
+          {renaming ? (
+            <RenameInput
+              className="rename-input chat-rename"
+              initial={title}
+              onDone={(v) => {
+                setRenaming(false)
+                if (v !== null) renameSession(sessionId, v)
+              }}
+            />
+          ) : (
+            <>
+              <span className="chat-title" title={title}>
+                {title}
+              </span>
+              <button className="icon-btn chat-rename-btn" title="重命名会话" onClick={() => setRenaming(true)}>
+                <Pencil size="0.9em" />
+              </button>
+            </>
+          )}
+        </div>
+        <div className="chat-toolbar-side right">
+          {turns.length > 0 && <span className="chat-count">共 {turns.length} 轮对话</span>}
+          {turns.length > 0 && (
+            <button
+              className="mini-btn"
+              onClick={() => setAllTurns(sessionId, !anyExpanded)}
+              title={anyExpanded ? '全部收起' : '全部展开'}
+            >
+              {anyExpanded ? <ChevronsDownUp size="1em" /> : <ChevronsUpDown size="1em" />}
+              <span>{anyExpanded ? '全部收起' : '全部展开'}</span>
+            </button>
+          )}
+          {temporary && (
+            <button
+              className="mini-btn"
+              onClick={() => makeSessionPermanent(sessionId)}
+              title="转为正式会话：关闭标签页时不再送入回收站"
+            >
+              <MessageSquarePlus size="1em" />
+              <span>转为正式会话</span>
+            </button>
+          )}
+        </div>
       </div>
       <div className="chat-scroll" ref={scrollRef}>
         <div className="chat-inner" ref={innerRef}>

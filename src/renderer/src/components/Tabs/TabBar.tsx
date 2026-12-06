@@ -61,10 +61,6 @@ function Tab({ id }: { id: string }): React.JSX.Element {
         useUi.getState().openMenu(e.clientX, e.clientY, [
           { label: '关闭', onClick: () => void closeTabs([id]) },
           { label: '关闭其他标签', onClick: () => void closeTabs(tabs.filter((t) => t !== id)) },
-          {
-            label: '关闭右侧标签',
-            onClick: () => void closeTabs(tabs.slice(tabs.indexOf(id) + 1))
-          },
           { label: '关闭全部标签', onClick: () => void closeTabs(tabs) }
         ])
       }}
