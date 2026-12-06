@@ -614,17 +614,17 @@ export async function purgeExpiredTrash(): Promise<void> {
   )
 }
 
-/** 放入文件夹：排在该文件夹会话的最前面 */
+/** container 中排在最前的一项（不算 self 和「未分类」）；用于放入时排到最前 */
+function firstKey(container: string | null, self: string): string | null {
+  const first = childEntries(get().tree, container).find(
+    (e) => entryKey(e) !== self && !(e.kind === 'folder' && e.item.id === UNCATEGORIZED_ID)
+  )
+  return first ? entryKey(first) : null
+}
+
+/** 放入文件夹：排在该文件夹的最前面 */
 export function moveSession(id: string, folderId: string): void {
-  updateTree((t) => ({
-    ...t,
-    sessions: t.sessions.map((m) => {
-      if (m.id !== id) return m
-      const { order: _o, ...rest } = m
-      return { ...rest, folderId }
-    })
-  }))
-  expandFolder(folderId)
+  placeEntry('session', id, folderId, firstKey(folderId, `s:${id}`))
 }
 
 /** 文件夹能否移到 parentId 之下：不能放进「未分类」、自身或自己的子孙文件夹 */
@@ -633,19 +633,9 @@ export function canMoveFolder(tree: Tree, id: string, parentId: string | null): 
   return !parentId || !descendantFolderIds(tree, id).has(parentId)
 }
 
-/** 放入文件夹（或根层级）：排在同级文件夹的最前面 */
+/** 放入文件夹（或最外层）：排在最前面（最外层排在「未分类」之后） */
 export function moveFolder(id: string, parentId: string | null): boolean {
-  if (!canMoveFolder(get().tree, id, parentId)) return false
-  updateTree((t) => ({
-    ...t,
-    folders: t.folders.map((f) => {
-      if (f.id !== id) return f
-      const { order: _o, ...rest } = f
-      return { ...rest, parentId }
-    })
-  }))
-  if (parentId) expandFolder(parentId)
-  return true
+  return placeEntry('folder', id, parentId, firstKey(parentId, `f:${id}`))
 }
 
 const collator = new Intl.Collator('zh-CN', { numeric: true })
@@ -658,59 +648,85 @@ function compareOrder(a: { order?: number }, b: { order?: number }): number | nu
   return a.order - b.order
 }
 
-/** 文件夹的显示顺序：「未分类」始终在最前；未排序的按名称 */
-export function compareFolders(a: Folder, b: Folder): number {
-  if (a.id === UNCATEGORIZED_ID) return -1
-  if (b.id === UNCATEGORIZED_ID) return 1
-  return compareOrder(a, b) ?? collator.compare(a.name, b.name)
+/** 目录中的一项：文件夹或会话（同一文件夹中两者混合排序） */
+export type TreeEntry = { kind: 'folder'; item: Folder } | { kind: 'session'; item: SessionMeta }
+
+/** 一项的标识：f:<id> 或 s:<id> */
+export const entryKey = (e: { kind: 'folder' | 'session'; item?: { id: string }; id?: string }): string =>
+  `${e.kind === 'folder' ? 'f' : 's'}:${e.item?.id ?? e.id}`
+
+/**
+ * 显示顺序：「未分类」始终在最前；没有排序位置的（新建或刚放入的）在前，其后按拖动排出的位置；
+ * 都没有排序位置时文件夹在前（按名称），会话在后（按创建时间，新的在前）
+ */
+export function compareEntries(a: TreeEntry, b: TreeEntry): number {
+  if (a.kind === 'folder' && a.item.id === UNCATEGORIZED_ID) return -1
+  if (b.kind === 'folder' && b.item.id === UNCATEGORIZED_ID) return 1
+  const o = compareOrder(a.item, b.item)
+  if (o !== null) return o
+  if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1
+  if (a.kind === 'folder' && b.kind === 'folder') return collator.compare(a.item.name, b.item.name)
+  return (b.item as SessionMeta).createdAt - (a.item as SessionMeta).createdAt
 }
 
-/** 会话的显示顺序：未排序的按创建时间，新的在前 */
-export function compareSessions(a: SessionMeta, b: SessionMeta): number {
-  return compareOrder(a, b) ?? b.createdAt - a.createdAt
+/** 文件夹（null 为最外层）中按显示顺序排列的子文件夹和会话 */
+export function childEntries(tree: Tree, container: string | null): TreeEntry[] {
+  const out: TreeEntry[] = tree.folders.filter((f) => f.parentId === container).map((item) => ({ kind: 'folder', item }))
+  if (container !== null) {
+    for (const item of tree.sessions) if (item.folderId === container) out.push({ kind: 'session', item })
+  }
+  return out.sort(compareEntries)
 }
 
-/** 拖动排序：会话移到 folderId 中，排在 beforeId 之前（null 为最后）；同一文件夹的会话按新顺序编号 */
-export function placeSession(id: string, folderId: string, beforeId: string | null): void {
+/** 能否把这一项排到 container 中：会话不能在最外层，文件夹见 canMoveFolder */
+export function canPlace(tree: Tree, kind: 'folder' | 'session', id: string, container: string | null): boolean {
+  if (kind === 'folder') return canMoveFolder(tree, id, container)
+  return container !== null && tree.folders.some((f) => f.id === container)
+}
+
+/**
+ * 拖动排序：把文件夹或会话移到 container 中，排在 beforeKey（entryKey）那一项之前，null 为最后。
+ * 同一文件夹中的文件夹和会话一起按新顺序编号；「未分类」始终在最前。
+ */
+export function placeEntry(
+  kind: 'folder' | 'session',
+  id: string,
+  container: string | null,
+  beforeKey: string | null
+): boolean {
+  if (!canPlace(get().tree, kind, id, container)) return false
+  const self = entryKey({ kind, id })
   updateTree((t) => {
-    const moving = t.sessions.find((m) => m.id === id)
-    if (!moving) return t
-    const list = t.sessions.filter((m) => m.folderId === folderId && m.id !== id).sort(compareSessions)
-    const i = beforeId ? list.findIndex((m) => m.id === beforeId) : -1
-    list.splice(i < 0 ? list.length : i, 0, { ...moving, folderId })
-    const order = new Map(list.map((m, k) => [m.id, k]))
-    return {
-      ...t,
-      sessions: t.sessions.map((m) => {
-        const k = order.get(m.id)
-        return k === undefined ? m : { ...m, folderId: m.id === id ? folderId : m.folderId, order: k }
-      })
+    let moving: TreeEntry | undefined
+    if (kind === 'folder') {
+      const f = t.folders.find((x) => x.id === id)
+      if (f) moving = { kind: 'folder', item: { ...f, parentId: container } }
+    } else {
+      const m = t.sessions.find((x) => x.id === id)
+      if (m && container !== null) moving = { kind: 'session', item: { ...m, folderId: container } }
     }
-  })
-  expandFolder(folderId)
-}
-
-/** 拖动排序：文件夹移到 parentId 之下，排在 beforeId 之前（null 为最后）；「未分类」始终在最前 */
-export function placeFolder(id: string, parentId: string | null, beforeId: string | null): boolean {
-  if (!canMoveFolder(get().tree, id, parentId)) return false
-  updateTree((t) => {
-    const moving = t.folders.find((f) => f.id === id)
     if (!moving) return t
-    const list = t.folders
-      .filter((f) => f.parentId === parentId && f.id !== id && f.id !== UNCATEGORIZED_ID)
-      .sort(compareFolders)
-    const i = beforeId === UNCATEGORIZED_ID ? 0 : beforeId ? list.findIndex((f) => f.id === beforeId) : -1
-    list.splice(i < 0 ? list.length : i, 0, { ...moving, parentId })
-    const order = new Map(list.map((f, k) => [f.id, k]))
+    const list = childEntries(t, container).filter(
+      (e) => entryKey(e) !== self && !(e.kind === 'folder' && e.item.id === UNCATEGORIZED_ID)
+    )
+    const i = beforeKey === `f:${UNCATEGORIZED_ID}` ? 0 : beforeKey ? list.findIndex((e) => entryKey(e) === beforeKey) : -1
+    list.splice(i < 0 ? list.length : i, 0, moving)
+    const order = new Map(list.map((e, k) => [entryKey(e), k]))
     return {
       ...t,
       folders: t.folders.map((f) => {
-        const k = order.get(f.id)
-        return k === undefined ? f : { ...f, parentId: f.id === id ? parentId : f.parentId, order: k }
+        const k = order.get(`f:${f.id}`)
+        if (k === undefined) return f
+        return { ...f, parentId: kind === 'folder' && f.id === id ? container : f.parentId, order: k }
+      }),
+      sessions: t.sessions.map((m) => {
+        const k = order.get(`s:${m.id}`)
+        if (k === undefined) return m
+        return { ...m, folderId: kind === 'session' && m.id === id && container ? container : m.folderId, order: k }
       })
     }
   })
-  if (parentId) expandFolder(parentId)
+  if (container) expandFolder(container)
   return true
 }
 

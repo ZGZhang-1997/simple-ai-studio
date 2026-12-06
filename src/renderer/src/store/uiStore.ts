@@ -18,9 +18,8 @@ export interface MenuItem {
   danger?: boolean
   disabled?: boolean
   separator?: boolean
-  /** 子项缩进层级（用于“移动到”列表） */
-  indent?: number
-  header?: boolean
+  /** 子菜单：鼠标悬停时在右侧弹出（可多级） */
+  children?: MenuItem[]
 }
 
 /** 侧边栏目录树中高亮选中的项 */

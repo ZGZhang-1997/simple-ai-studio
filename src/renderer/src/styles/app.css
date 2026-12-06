@@ -1334,28 +1334,46 @@ body.resizing .toc-resizer.active {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
+/* 各级菜单所在的容器，本身不参与布局 */
+.ctx-layer {
+  display: contents;
+}
 .ctx-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
   width: 100%;
   text-align: left;
   height: 1.95rem;
-  padding: 0 0.75rem;
+  padding: 0 0.5rem 0 0.75rem;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
   font-size: 0.9rem;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 18rem;
 }
-.ctx-item:hover:not(:disabled) {
+.ctx-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-arrow {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+.ctx-item:hover,
+.ctx-item.open {
   background: var(--bg-active);
 }
-.ctx-item:disabled {
+.ctx-item.disabled {
   color: var(--text-3);
   cursor: default;
+}
+.ctx-item.disabled:not(.open):not(:has(.ctx-arrow)):hover {
+  background: transparent;
 }
 .ctx-item.danger {
   color: var(--danger);
@@ -1364,11 +1382,6 @@ body.resizing .toc-resizer.active {
   height: 1px;
   background: var(--border);
   margin: 0.3rem 0.2rem;
-}
-.ctx-header {
-  padding: 0.2rem 0.75rem;
-  font-size: 0.75rem;
-  color: var(--text-3);
 }
 .overlay {
   position: fixed;

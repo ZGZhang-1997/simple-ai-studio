@@ -11,22 +11,24 @@ import {
 import { UNCATEGORIZED_ID, type Folder, type SessionMeta, type Tree } from '@shared/types'
 import {
   canMoveFolder,
-  compareFolders,
-  compareSessions,
+  canPlace,
+  childEntries,
+  compareEntries,
   createFolder,
   createSession,
   makeSessionPermanent,
   moveFolder,
   moveSession,
   openTab,
-  placeFolder,
-  placeSession,
+  placeEntry,
+  entryKey,
   renameFolder,
   renameSession,
   toggleFolder,
   trashFolder,
   trashSession,
-  useApp
+  useApp,
+  type TreeEntry
 } from '../../store/appStore'
 import { useUi, type MenuItem } from '../../store/uiStore'
 import RenameInput from '../common/RenameInput'
@@ -34,15 +36,15 @@ import RenameInput from '../common/RenameInput'
 type DragItem = { kind: 'session' | 'folder'; id: string }
 let dragItem: DragItem | null = null
 
-const sortFolders = (folders: Folder[]): Folder[] => [...folders].sort(compareFolders)
-
 /** 拖放位置：插到这一行之前、之后（排序），或放入这个文件夹 */
 type Zone = 'before' | 'after' | 'into'
 
-/** 列表中 id 之后、不是正在拖动的那一项的下一项；没有时为 null（排到最后） */
-function nextId(list: { id: string }[], id: string): string | null {
-  const i = list.findIndex((x) => x.id === id)
-  return list.slice(i + 1).find((x) => x.id !== dragItem?.id)?.id ?? null
+/** 同级列表中 key 之后、不是正在拖动的那一项的下一项；没有时为 null（排到最后） */
+function nextKey(list: TreeEntry[], key: string): string | null {
+  const drag = dragItem && entryKey(dragItem)
+  const i = list.findIndex((e) => entryKey(e) === key)
+  const next = list.slice(i + 1).find((e) => entryKey(e) !== drag)
+  return next ? entryKey(next) : null
 }
 
 /** 行的拖放处理：compute 根据鼠标位置给出拖放位置（null 表示不能放），drop 执行 */
@@ -81,41 +83,46 @@ function useDropZone(
 
 const zoneClass = (zone: Zone | null): string => (zone === 'into' ? ' drop-over' : zone ? ` drop-${zone}` : '')
 
-/** 树的索引：父 → 子文件夹、文件夹 → 会话 */
-function useIndex(tree: Tree): {
-  childFolders: Map<string | null, Folder[]>
-  folderSessions: Map<string, SessionMeta[]>
-} {
+/** 树的索引：文件夹（null 为最外层）→ 按显示顺序排列的子文件夹和会话（混合排序） */
+function useIndex(tree: Tree): Map<string | null, TreeEntry[]> {
   return useMemo(() => {
-    const childFolders = new Map<string | null, Folder[]>()
-    for (const f of tree.folders) {
-      const arr = childFolders.get(f.parentId) ?? []
-      arr.push(f)
-      childFolders.set(f.parentId, arr)
+    const children = new Map<string | null, TreeEntry[]>()
+    const add = (k: string | null, e: TreeEntry): void => {
+      const arr = children.get(k)
+      if (arr) arr.push(e)
+      else children.set(k, [e])
     }
-    for (const [k, v] of childFolders) childFolders.set(k, sortFolders(v))
-    const folderSessions = new Map<string, SessionMeta[]>()
-    for (const s of tree.sessions) {
-      const arr = folderSessions.get(s.folderId) ?? []
-      arr.push(s)
-      folderSessions.set(s.folderId, arr)
-    }
-    for (const v of folderSessions.values()) v.sort(compareSessions)
-    return { childFolders, folderSessions }
+    for (const item of tree.folders) add(item.parentId, { kind: 'folder', item })
+    for (const item of tree.sessions) add(item.folderId, { kind: 'session', item })
+    for (const v of children.values()) v.sort(compareEntries)
+    return children
   }, [tree])
 }
 
-/** “移动到”菜单项：按层级列出所有文件夹 */
-function moveTargets(tree: Tree, onPick: (folderId: string) => void, disabled: (id: string) => boolean): MenuItem[] {
-  const items: MenuItem[] = []
-  const walk = (parent: string | null, depth: number): void => {
-    for (const f of sortFolders(tree.folders.filter((x) => x.parentId === parent))) {
-      items.push({ label: f.name, indent: depth + 1, disabled: disabled(f.id), onClick: () => onPick(f.id) })
-      walk(f.id, depth + 1)
-    }
-  }
-  walk(null, 0)
-  return items
+/**
+ * 右键菜单的「移动到」：悬停后逐级弹出文件夹，点文件夹移入其中。
+ * disabled：不能作为目标的文件夹；skip：连同子文件夹一起不列出的文件夹（移动文件夹时的自身）
+ */
+function moveToMenu(
+  tree: Tree,
+  onPick: (folderId: string) => void,
+  disabled: (id: string) => boolean,
+  skip?: string,
+  extra: MenuItem[] = []
+): MenuItem {
+  const build = (parent: string | null): MenuItem[] =>
+    childEntries(tree, parent)
+      .filter((e): e is Extract<TreeEntry, { kind: 'folder' }> => e.kind === 'folder')
+      .map(({ item: f }) => {
+        const sub = f.id === skip ? [] : build(f.id)
+        return {
+          label: f.name,
+          disabled: f.id === skip || disabled(f.id),
+          onClick: () => onPick(f.id),
+          children: sub.length ? sub : undefined
+        }
+      })
+  return { label: '移动到', children: [...extra, ...build(null)] }
 }
 
 /** 打开会话并把光标移到输入框（单击只打开并保持目录树焦点，以便按 Del 删除） */
@@ -139,8 +146,8 @@ function SessionNode({
 }: {
   meta: SessionMeta
   depth: number
-  /** 同一文件夹中按显示顺序排列的会话 */
-  siblings: SessionMeta[]
+  /** 同一文件夹中按显示顺序排列的文件夹和会话 */
+  siblings: TreeEntry[]
 }): React.JSX.Element {
   const active = useApp((s) => s.settings.ui.activeTab === meta.id)
   const streaming = useApp((s) => !!s.streams[meta.id])
@@ -149,16 +156,18 @@ function SessionNode({
   const selected = useUi((s) => s.selected?.id === meta.id)
   const { setRenaming, openMenu, select } = useUi.getState()
   const Icon = meta.temporary ? MessageSquareDashed : MessageSquare
-  // 拖动会话到另一个会话的上半部分插到它前面，下半部分插到它后面
+  const key = `s:${meta.id}`
+  // 拖到会话的上半部分插到它前面，下半部分插到它后面（文件夹也可以，「未分类」中除外）
   const { zone, handlers } = useDropZone(
     (e) => {
-      if (dragItem?.kind !== 'session' || dragItem.id === meta.id) return null
+      if (!dragItem || entryKey(dragItem) === key) return null
+      if (!canPlace(tree, dragItem.kind, dragItem.id, meta.folderId)) return null
       const r = e.currentTarget.getBoundingClientRect()
       return e.clientY < r.top + r.height / 2 ? 'before' : 'after'
     },
     (z) => {
       if (!dragItem) return
-      placeSession(dragItem.id, meta.folderId, z === 'before' ? meta.id : nextId(siblings, meta.id))
+      placeEntry(dragItem.kind, dragItem.id, meta.folderId, z === 'before' ? key : nextKey(siblings, key))
     }
   )
 
@@ -169,9 +178,7 @@ function SessionNode({
       { label: '打开', onClick: () => void openTab(meta.id) },
       { label: '重命名', onClick: () => setRenaming(meta.id) },
       ...(meta.temporary ? [{ label: '转为正式会话', onClick: () => makeSessionPermanent(meta.id) }] : []),
-      { separator: true },
-      { label: '移动到', header: true },
-      ...moveTargets(
+      moveToMenu(
         tree,
         (fid) => moveSession(meta.id, fid),
         (fid) => fid === meta.folderId
@@ -233,8 +240,8 @@ function FolderNode({
   folder: Folder
   depth: number
   index: ReturnType<typeof useIndex>
-  /** 同级按显示顺序排列的文件夹 */
-  siblings: Folder[]
+  /** 同级按显示顺序排列的文件夹和会话 */
+  siblings: TreeEntry[]
 }): React.JSX.Element {
   const collapsed = useApp((s) => s.settings.ui.collapsedFolders.includes(folder.id))
   const tree = useApp((s) => s.tree)
@@ -244,31 +251,37 @@ function FolderNode({
   /** 按下鼠标前是否已选中（按下时获得焦点就会选中，所以须在按下时记录） */
   const wasSelected = useRef(false)
   const isUncat = folder.id === UNCATEGORIZED_ID
-  const subFolders = index.childFolders.get(folder.id) ?? []
-  const sessions = index.folderSessions.get(folder.id) ?? []
+  const key = `f:${folder.id}`
+  const kids = index.get(folder.id) ?? []
+  const sessionCount = kids.filter((k) => k.kind === 'session').length
 
-  const open = !collapsed && (subFolders.length > 0 || sessions.length > 0)
+  const open = !collapsed && kids.length > 0
   /**
-   * 会话拖到文件夹行上：放入。
-   * 文件夹拖到文件夹行上：上沿插到它前面，下沿插到它后面（展开且有内容时下沿紧接其子项，算放入），中间放入。
+   * 拖到文件夹行上：上沿插到它前面，下沿插到它后面（展开且有内容时下沿紧接其子项，算放入），中间放入。
+   * 最外层只能放文件夹，会话拖到最外层文件夹的上下沿也算放入。
    */
   const { zone, handlers } = useDropZone(
     (e) => {
-      if (!dragItem || dragItem.id === folder.id) return null
-      if (dragItem.kind === 'session') return 'into'
+      if (!dragItem || entryKey(dragItem) === key) return null
       const r = e.currentTarget.getBoundingClientRect()
       const y = (e.clientY - r.top) / r.height
-      const z: Zone = y < 0.25 ? 'before' : y > 0.75 && !open ? 'after' : 'into'
-      // 「未分类」始终在最前，也不能有子文件夹：只能插到它后面
-      if (isUncat && z !== 'after') return null
-      const parent = z === 'into' ? folder.id : folder.parentId
-      return canMoveFolder(tree, dragItem.id, parent) ? z : null
+      let z: Zone = y < 0.25 ? 'before' : y > 0.75 && !open ? 'after' : 'into'
+      if (dragItem.kind === 'session') {
+        if (isUncat || folder.parentId === null) z = 'into'
+      } else if (isUncat) {
+        // 「未分类」始终在最前，也不能有子文件夹：只能插到它后面
+        if (z !== 'after') return null
+      }
+      return canPlace(tree, dragItem.kind, dragItem.id, z === 'into' ? folder.id : folder.parentId) ? z : null
     },
     (z) => {
       if (!dragItem) return
-      if (dragItem.kind === 'session') moveSession(dragItem.id, folder.id)
-      else if (z === 'into') moveFolder(dragItem.id, folder.id)
-      else placeFolder(dragItem.id, folder.parentId, z === 'before' ? folder.id : nextId(siblings, folder.id))
+      if (z === 'into') {
+        if (dragItem.kind === 'session') moveSession(dragItem.id, folder.id)
+        else moveFolder(dragItem.id, folder.id)
+      } else {
+        placeEntry(dragItem.kind, dragItem.id, folder.parentId, z === 'before' ? key : nextKey(siblings, key))
+      }
     }
   )
 
@@ -281,7 +294,17 @@ function FolderNode({
         { label: '新建子文件夹', onClick: () => setRenaming(createFolder(folder.id)) },
         { separator: true },
         { label: '重命名', onClick: () => setRenaming(folder.id) },
-        { label: '移动到根目录', disabled: folder.parentId === null, onClick: () => moveFolder(folder.id, null) },
+        moveToMenu(
+          tree,
+          (fid) => moveFolder(folder.id, fid),
+          (fid) => fid === folder.parentId || !canMoveFolder(tree, folder.id, fid),
+          folder.id,
+          [
+            { label: '最外层', disabled: folder.parentId === null, onClick: () => moveFolder(folder.id, null) },
+            { separator: true }
+          ]
+        ),
+        { separator: true },
         { label: '删除（移到回收站）', danger: true, onClick: () => trashFolder(folder.id) }
       )
     }
@@ -333,17 +356,18 @@ function FolderNode({
         ) : (
           <span className="tree-label">{folder.name}</span>
         )}
-        {sessions.length > 0 && <span className="tree-count">{sessions.length}</span>}
+        {sessionCount > 0 && <span className="tree-count">{sessionCount}</span>}
       </div>
       {!collapsed && (
         <div className="tree-children" style={guideStyle(depth)}>
-          {subFolders.map((f) => (
-            <FolderNode key={f.id} folder={f} depth={depth + 1} index={index} siblings={subFolders} />
-          ))}
-          {sessions.map((s) => (
-            <SessionNode key={s.id} meta={s} depth={depth + 1} siblings={sessions} />
-          ))}
-          {subFolders.length === 0 && sessions.length === 0 && (
+          {kids.map((k) =>
+            k.kind === 'folder' ? (
+              <FolderNode key={k.item.id} folder={k.item} depth={depth + 1} index={index} siblings={kids} />
+            ) : (
+              <SessionNode key={k.item.id} meta={k.item} depth={depth + 1} siblings={kids} />
+            )
+          )}
+          {kids.length === 0 && (
             <div className="tree-empty" style={indentStyle(depth + 2)}>
               空
             </div>
@@ -359,7 +383,7 @@ export default function FolderTree(): React.JSX.Element {
   const index = useIndex(tree)
   const { openMenu, setRenaming } = useUi.getState()
   const [rootOver, setRootOver] = useState(false)
-  const roots = index.childFolders.get(null) ?? []
+  const roots = index.get(null) ?? []
   const activeTab = useApp((s) => s.settings.ui.activeTab)
 
   // 切换标签页时，目录树高亮跟随当前会话
@@ -407,9 +431,10 @@ export default function FolderTree(): React.JSX.Element {
         dragItem = null
       }}
     >
-      {roots.map((f) => (
-        <FolderNode key={f.id} folder={f} depth={0} index={index} siblings={roots} />
-      ))}
+      {roots.map(
+        (k) =>
+          k.kind === 'folder' && <FolderNode key={k.item.id} folder={k.item} depth={0} index={index} siblings={roots} />
+      )}
     </div>
   )
 }
