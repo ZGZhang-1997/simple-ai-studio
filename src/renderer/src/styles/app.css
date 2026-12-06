@@ -517,12 +517,13 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  height: calc(var(--tab-h) - 0.4rem);
+  /* 顶到窗口上边界（圆角不变） */
+  height: calc(var(--tab-h) - 1px);
   width: 13.5rem;
   min-width: 7rem;
   flex: 0 1 13.5rem;
-  /* 标签贴着标签栏底边，下内边距把图标和文字提到系统窗口按钮的中线上 */
-  padding: 0 0.35rem calc(0.4rem + var(--tab-h) - 2px - var(--title-h)) 0.75rem;
+  /* 下内边距使图标和文字与系统窗口按钮的中线对齐 */
+  padding: 0 0.35rem calc(var(--tab-h) - 1px - var(--title-h)) 0.75rem;
   margin-right: 1px;
   border-radius: 0.55rem 0.55rem 0 0;
   color: var(--text-2);
@@ -537,8 +538,9 @@ input[type='radio'] {
   content: '';
   position: absolute;
   right: -1px;
-  top: 25%;
-  height: 50%;
+  /* 分隔线与图标、文字同高，居中于同一条线 */
+  top: calc(var(--title-h) / 2 - 0.55rem);
+  height: 1.1rem;
   border-right: 1px solid var(--border-strong);
 }
 .tab.active {

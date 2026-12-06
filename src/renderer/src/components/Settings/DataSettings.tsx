@@ -12,7 +12,6 @@ import { alertDialog, confirmDialog, showToast } from '../../store/uiStore'
 
 export default function DataSettings(): React.JSX.Element {
   const dataDir = useApp((s) => s.dataDir)
-  const version = useApp((s) => s.version)
   const count = useApp((s) => s.tree.sessions.length)
   const retention = useApp((s) => s.settings.trash.retention)
 
@@ -101,15 +100,6 @@ export default function DataSettings(): React.JSX.Element {
             ))}
           </select>
           <div className="field-hint">删除的会话和文件夹先进入回收站，超过保存时间后自动彻底删除。</div>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-title">关于</div>
-        <div className="about">
-          <div className="about-name">Simple AI Studio</div>
-          <div className="about-ver">版本 {version}</div>
-          <div className="field-hint">简洁、轻量的大模型聊天桌面程序。</div>
         </div>
       </div>
     </div>
