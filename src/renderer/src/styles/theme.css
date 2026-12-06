@@ -9,8 +9,10 @@
   --title-h: env(titlebar-area-height, calc(var(--tab-h) - 1px));
   /* 滚动条宽度 */
   --scrollbar-w: 0.6rem;
-  /* 会话文字区域和发送框到左右边界的距离 */
-  --chat-gap: 2.5rem;
+  /* 对话条和发送框到对话区左右边界的距离，也是发送框到底边的距离 */
+  --chat-gap: 1rem;
+  /* 发送框（一行输入时）的高度；侧边栏底部的分隔线与发送框上边对齐 */
+  --composer-box-h: calc(5.4rem + 2px);
   /* 回复中图片、图表默认的最大宽度（「加宽」后占满对话区） */
   --image-w: 30rem;
 }

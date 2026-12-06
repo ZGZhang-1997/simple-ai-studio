@@ -447,8 +447,14 @@ input[type='radio'] {
   outline: none;
   font-size: 0.93rem;
 }
+/* 上边的分隔线与发送框上边对齐：高度 = 发送框高度 + 发送框到底边的距离 */
 .sidebar-foot {
-  padding: 0.5rem 0.6rem;
+  height: calc(var(--composer-box-h) + var(--chat-gap));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0 0.6rem var(--chat-gap);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -457,7 +463,7 @@ input[type='radio'] {
   align-items: center;
   gap: 0.55rem;
   width: 100%;
-  height: 2.2rem;
+  height: 2.3rem;
   padding: 0 0.6rem;
   border: none;
   border-radius: var(--radius-sm);
@@ -495,7 +501,8 @@ input[type='radio'] {
   background: var(--bg-tabbar);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
-  padding-left: 0.4rem;
+  /* 第一个标签紧贴侧边栏 */
+  padding-left: 0;
   /* 右侧为系统窗口按钮（最小化 / 最大化 / 关闭）留出位置 */
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)));
 }
@@ -1107,7 +1114,8 @@ body.resizing .toc-resizer.active {
   right: var(--scrollbar-w);
   bottom: 0;
   z-index: 5;
-  padding: 1rem calc(var(--chat-gap) - var(--scrollbar-w)) 1rem var(--chat-gap);
+  /* 发送框到左、右、下三边的距离相同 */
+  padding: 1rem calc(var(--chat-gap) - var(--scrollbar-w)) var(--chat-gap) var(--chat-gap);
   /* 上方渐隐，内容从发送框下面滚过 */
   background: linear-gradient(to bottom, transparent, var(--bg) 1rem);
   pointer-events: none;
