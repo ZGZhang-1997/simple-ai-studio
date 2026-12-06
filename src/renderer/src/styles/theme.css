@@ -5,6 +5,8 @@
   --radius: 0.5rem;
   --radius-sm: 0.3rem;
   --tab-h: 2.6rem;
+  /* 系统窗口按钮（最小化 / 最大化 / 关闭）的高度；顶栏中的文字和图标与这些按钮的中线对齐 */
+  --title-h: env(titlebar-area-height, calc(var(--tab-h) - 1px));
   /* 滚动条宽度 */
   --scrollbar-w: 0.6rem;
   /* 会话文字区域和发送框到左右边界的距离 */

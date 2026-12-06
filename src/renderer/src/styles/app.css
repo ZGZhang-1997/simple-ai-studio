@@ -221,7 +221,8 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0 0.5rem 0 1rem;
+  /* 下内边距使内容的中线与系统窗口按钮的中线对齐 */
+  padding: 0 0.5rem calc(var(--tab-h) - var(--title-h)) 1rem;
   flex-shrink: 0;
 }
 .sidebar-toggle {
@@ -236,6 +237,7 @@ input[type='radio'] {
   height: var(--tab-h);
   display: flex;
   align-items: center;
+  padding-bottom: calc(var(--tab-h) - var(--title-h));
   flex-shrink: 0;
 }
 .rail-group {
@@ -519,7 +521,8 @@ input[type='radio'] {
   width: 13.5rem;
   min-width: 7rem;
   flex: 0 1 13.5rem;
-  padding: 0 0.35rem 0 0.75rem;
+  /* 标签贴着标签栏底边，下内边距把图标和文字提到系统窗口按钮的中线上 */
+  padding: 0 0.35rem calc(0.4rem + var(--tab-h) - 2px - var(--title-h)) 0.75rem;
   margin-right: 1px;
   border-radius: 0.55rem 0.55rem 0 0;
   color: var(--text-2);
@@ -599,7 +602,9 @@ input[type='radio'] {
   justify-content: center;
   width: 1.9rem;
   height: 1.9rem;
-  margin: 0 0.4rem 0.3rem;
+  /* 与系统窗口按钮的中线对齐 */
+  align-self: flex-start;
+  margin: calc(var(--title-h) / 2 - 0.95rem) 0.4rem 0;
   border: none;
   border-radius: 50%;
   background: transparent;
@@ -675,7 +680,8 @@ input[type='radio'] {
   flex-shrink: 0;
   white-space: nowrap;
 }
-/* 会话名本身居中：左右各留出笔形按钮的宽度，按钮放在右侧留白处 */
+/* 会话名连同右侧的笔形按钮整体居中（以文字中点为基准，名字长短不影响）：
+   右侧留出笔形按钮的位置，左侧留出较小的空白，使文字向左偏移约半个图标宽 */
 .chat-toolbar-center {
   flex: 0 1 auto;
   min-width: 0;
@@ -683,7 +689,7 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 1.75rem;
+  padding: 0 1.6rem 0 0.45rem;
 }
 .chat-toolbar-center.renaming {
   flex: 0 1 20rem;
