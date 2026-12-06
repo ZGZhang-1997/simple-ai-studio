@@ -12,7 +12,7 @@ import {
 export const TOC_WIDTH = { default: 210, min: 120, max: 480 }
 
 /** 标签栏高度（rem），须与 theme.css 中的 --tab-h 一致 */
-export const TAB_BAR_REM = 2.6
+export const TAB_BAR_REM = 2.5
 
 export const defaultParams = (): ChatParams => ({
   providerId: 'gemini',

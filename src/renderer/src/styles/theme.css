@@ -4,7 +4,8 @@
   --mono: 'Cascadia Code', Consolas, 'Courier New', monospace;
   --radius: 0.5rem;
   --radius-sm: 0.3rem;
-  --tab-h: 2.6rem;
+  /* 标签栏高度，与会话名条（.chat-toolbar）同高；须与 defaults.ts 中的 TAB_BAR_REM 一致 */
+  --tab-h: 2.5rem;
   /* 系统窗口按钮（最小化 / 最大化 / 关闭）的高度；顶栏中的文字和图标与这些按钮的中线对齐 */
   --title-h: env(titlebar-area-height, calc(var(--tab-h) - 1px));
   /* 滚动条宽度 */
