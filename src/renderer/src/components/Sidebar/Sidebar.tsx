@@ -1,5 +1,21 @@
-import { FolderPlus, ListCollapse, MessageSquareDashed, MessageSquarePlus, Settings, Trash2 } from 'lucide-react'
-import { createFolder, createSession, cycleFolderLevels, newFolderParent, useApp } from '../../store/appStore'
+import {
+  FolderPlus,
+  ListCollapse,
+  MessageSquareDashed,
+  MessageSquarePlus,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Trash2
+} from 'lucide-react'
+import {
+  createFolder,
+  createSession,
+  cycleFolderLevels,
+  newFolderParent,
+  setSidebarCollapsed,
+  useApp
+} from '../../store/appStore'
 import { UNCATEGORIZED_ID } from '@shared/types'
 import { useUi } from '../../store/uiStore'
 import FolderTree from './FolderTree'
@@ -24,9 +40,12 @@ export default function Sidebar(): React.JSX.Element {
     <>
       <div className="sidebar-head">
         <span className="app-name">Simple AI Studio</span>
+        <button className="icon-btn sidebar-toggle" title="隐藏侧边栏" onClick={() => setSidebarCollapsed(true)}>
+          <PanelLeftClose size="1.1em" />
+        </button>
       </div>
       <div className="sidebar-new">
-        {/* 选中文件夹时建在其中，否则放入「未分类」（标签栏的 + 和 Ctrl+N 始终放入「未分类」） */}
+        {/* 选中文件夹时建在其中，否则放入「未分类」（标签栏的 + 始终放入「未分类」） */}
         <button
           className="new-chat-btn"
           onClick={() => void createSession(selectedFolder() ?? UNCATEGORIZED_ID)}
@@ -62,9 +81,51 @@ export default function Sidebar(): React.JSX.Element {
           <span>回收站</span>
           {trashCount > 0 && <span className="foot-count">{trashCount}</span>}
         </button>
-        <button className="foot-btn" onClick={() => openSettings()} title="设置 (Ctrl+,)">
+        <button className="foot-btn" onClick={() => openSettings()} title="设置">
           <Settings size="1.1em" />
           <span>设置</span>
+        </button>
+      </div>
+    </>
+  )
+}
+
+/** 收起后的侧边栏：一列图标 */
+export function SidebarRail(): React.JSX.Element {
+  const openSettings = useUi((s) => s.openSettings)
+  const openTrash = useUi((s) => s.openTrash)
+  const trashCount = useApp((s) => s.tree.trash.length)
+  return (
+    <>
+      <div className="rail-head">
+        <button className="icon-btn rail-btn" title="显示侧边栏" onClick={() => setSidebarCollapsed(false)}>
+          <PanelLeftOpen size="1.15em" />
+        </button>
+      </div>
+      <div className="rail-group">
+        <button className="icon-btn rail-btn" title="新建会话" onClick={() => void createSession()}>
+          <MessageSquarePlus size="1.15em" />
+        </button>
+        <button
+          className="icon-btn rail-btn"
+          title="新建临时会话：关闭时对话送入回收站"
+          onClick={() => void createSession(UNCATEGORIZED_ID, true)}
+        >
+          <MessageSquareDashed size="1.15em" />
+        </button>
+      </div>
+      <div className="spacer" />
+      <div className="rail-group rail-foot">
+        <button
+          className="icon-btn rail-btn"
+          title={trashCount ? `回收站（${trashCount}）` : '回收站'}
+          onClick={openTrash}
+        >
+          <Trash2 size="1.15em" />
+          {trashCount > 0 && <span className="rail-badge">{trashCount > 99 ? '99+' : trashCount}</span>}
+        </button>
+        <button className="icon-btn rail-btn" title="设置" onClick={() => openSettings()}>
+          <Settings size="1.15em" />
         </button>
       </div>
     </>

@@ -90,10 +90,12 @@ async function createWindow(): Promise<void> {
     }
   })
 
-  // 开发时 F12 打开开发者工具
-  win.webContents.on('before-input-event', (_e, input) => {
-    if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools()
-  })
+  // 开发模式下 F12 打开开发者工具（正式版不响应）
+  if (!app.isPackaged) {
+    win.webContents.on('before-input-event', (_e, input) => {
+      if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools()
+    })
+  }
 
   // 关闭前先让渲染进程把尚未写盘的数据保存完，再真正关闭（最多等待 3 秒）
   let flushed = false

@@ -12,6 +12,8 @@ export interface Folder {
   /** null 表示位于根层级 */
   parentId: string | null
   createdAt: number
+  /** 拖动排序后在同级文件夹中的位置；没有的（新建或刚移入的）排在前面 */
+  order?: number
 }
 
 export interface SessionMeta {
@@ -20,6 +22,8 @@ export interface SessionMeta {
   folderId: string
   createdAt: number
   updatedAt: number
+  /** 拖动排序后在同一文件夹的会话中的位置；没有的（新建或刚移入的）排在前面 */
+  order?: number
   /** 临时会话：关闭标签页时移入回收站；从回收站还原后变为普通会话 */
   temporary?: boolean
 }
@@ -168,6 +172,8 @@ export interface Settings {
     openTabs: string[]
     activeTab: string | null
     sidebarWidth: number
+    /** 侧边栏收起为一列图标 */
+    sidebarCollapsed: boolean
     /** 回复左侧目录的宽度（px） */
     tocWidth: number
     collapsedFolders: string[]

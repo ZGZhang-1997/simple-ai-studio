@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { MessageSquarePlus } from 'lucide-react'
 import { createSession, setSidebarWidth, useApp } from './store/appStore'
 import { useUi } from './store/uiStore'
-import Sidebar from './components/Sidebar/Sidebar'
+import Sidebar, { SidebarRail } from './components/Sidebar/Sidebar'
 import TabBar from './components/Tabs/TabBar'
 import ChatView from './components/Chat/ChatView'
 import TrashModal from './components/Trash/TrashModal'
@@ -80,37 +80,30 @@ export default function App(): React.JSX.Element {
   useAppearance()
   const ready = useApp((s) => s.ready)
   const sidebarWidth = useApp((s) => s.settings.ui.sidebarWidth)
+  const sidebarCollapsed = useApp((s) => s.settings.ui.sidebarCollapsed)
   const activeTab = useApp((s) => s.settings.ui.activeTab)
   const settingsOpen = useUi((s) => s.settingsOpen)
   const trashOpen = useUi((s) => s.trashOpen)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
-        e.preventDefault()
-        void createSession()
-      } else if (e.ctrlKey && e.key === ',') {
-        e.preventDefault()
-        useUi.getState().openSettings()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   if (!ready) return <div className="app-loading" />
 
   return (
     <div className="app">
-      <aside className="sidebar" style={{ width: sidebarWidth }}>
-        <Sidebar />
-      </aside>
-      <Resizer />
+      {sidebarCollapsed ? (
+        <aside className="sidebar sidebar-rail">
+          <SidebarRail />
+        </aside>
+      ) : (
+        <>
+          <aside className="sidebar" style={{ width: sidebarWidth }}>
+            <Sidebar />
+          </aside>
+          <Resizer />
+        </>
+      )}
       <main className="main">
         <TabBar />
-        <div className="main-body">
-          {activeTab ? <ChatView key={activeTab} sessionId={activeTab} /> : <Welcome />}
-        </div>
+        <div className="main-body">{activeTab ? <ChatView key={activeTab} sessionId={activeTab} /> : <Welcome />}</div>
       </main>
       {settingsOpen && <SettingsModal />}
       {trashOpen && <TrashModal />}

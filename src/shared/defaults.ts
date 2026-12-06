@@ -70,7 +70,7 @@ export const defaultSettings = (): Settings => ({
   appearance: { theme: 'system', fontSize: 14 },
   diagrams: { plantumlOnline: true, plantumlServer: DEFAULT_PLANTUML_SERVER },
   trash: { retention: '3m' },
-  ui: { openTabs: [], activeTab: null, sidebarWidth: 260, tocWidth: TOC_WIDTH.default, collapsedFolders: [] }
+  ui: { openTabs: [], activeTab: null, sidebarWidth: 260, sidebarCollapsed: false, tocWidth: TOC_WIDTH.default, collapsedFolders: [] }
 })
 
 export const defaultTree = (): Tree => ({

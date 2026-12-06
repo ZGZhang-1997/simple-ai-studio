@@ -220,8 +220,51 @@ input[type='radio'] {
   height: var(--tab-h);
   display: flex;
   align-items: center;
-  padding: 0 1rem;
+  gap: 0.4rem;
+  padding: 0 0.5rem 0 1rem;
   flex-shrink: 0;
+}
+.sidebar-toggle {
+  margin-left: auto;
+}
+/* 收起后的侧边栏：一列图标 */
+.sidebar-rail {
+  width: 3rem;
+  align-items: center;
+}
+.rail-head {
+  height: var(--tab-h);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.25rem 0;
+}
+.rail-foot {
+  padding-bottom: 0.6rem;
+}
+.rail-btn {
+  position: relative;
+  width: 2.2rem;
+  height: 2.2rem;
+}
+.rail-badge {
+  position: absolute;
+  top: 0.05rem;
+  right: 0;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.2rem;
+  border-radius: 0.5rem;
+  background: var(--bg-active);
+  color: var(--text-2);
+  font-size: 0.65rem;
+  line-height: 1rem;
+  text-align: center;
 }
 .app-name {
   font-weight: 600;
@@ -311,6 +354,28 @@ input[type='radio'] {
 }
 .tree:focus-within .tree-row.selected {
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* 拖动排序：插入位置的横线 */
+.tree-row.drop-before,
+.tree-row.drop-after {
+  position: relative;
+}
+.tree-row.drop-before::before,
+.tree-row.drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.tree-row.drop-before::before {
+  top: -1px;
+}
+.tree-row.drop-after::after {
+  bottom: -1px;
 }
 .tree-row.drop-over {
   background: var(--accent-soft);
@@ -1426,11 +1491,14 @@ body.resizing .toc-resizer.active {
 /* ================= 窗口拖动区域（无系统标题栏） ================= */
 .app-loading,
 .sidebar-head,
+.rail-head,
 .tabbar {
   -webkit-app-region: drag;
 }
 .tabs-scroll,
 .tab-new,
+.sidebar-toggle,
+.rail-btn,
 .resizer,
 .overlay,
 .ctx-menu,

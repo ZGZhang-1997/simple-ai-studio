@@ -73,7 +73,7 @@ function Tab({ id }: { id: string }): React.JSX.Element {
       <span className="tab-title">{title}</span>
       <button
         className="tab-close"
-        title="关闭 (Ctrl+W)"
+        title="关闭"
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation()
@@ -89,23 +89,6 @@ function Tab({ id }: { id: string }): React.JSX.Element {
 export default function TabBar(): React.JSX.Element {
   const tabs = useApp((s) => s.settings.ui.openTabs)
   const scrollRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      const { openTabs, activeTab } = useApp.getState().settings.ui
-      if (e.ctrlKey && e.key.toLowerCase() === 'w') {
-        e.preventDefault()
-        if (activeTab) void closeTabs([activeTab])
-      } else if (e.ctrlKey && e.key === 'Tab' && openTabs.length > 1) {
-        e.preventDefault()
-        const i = openTabs.indexOf(activeTab ?? '')
-        const next = (i + (e.shiftKey ? -1 : 1) + openTabs.length) % openTabs.length
-        void openTab(openTabs[next])
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   return (
     <div className="tabbar">
@@ -127,7 +110,7 @@ export default function TabBar(): React.JSX.Element {
           <Tab key={id} id={id} />
         ))}
       </div>
-      <button className="tab-new" title="新建会话 (Ctrl+N)" onClick={() => void createSession()}>
+      <button className="tab-new" title="新建会话" onClick={() => void createSession()}>
         <Plus size="1.05em" />
       </button>
     </div>

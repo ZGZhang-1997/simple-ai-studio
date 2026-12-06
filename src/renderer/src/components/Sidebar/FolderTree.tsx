@@ -1,14 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Folder as FolderIcon, FolderOpen, Inbox, LoaderCircle, MessageSquare, MessageSquareDashed } from 'lucide-react'
+import {
+  ChevronRight,
+  Folder as FolderIcon,
+  FolderOpen,
+  Inbox,
+  LoaderCircle,
+  MessageSquare,
+  MessageSquareDashed
+} from 'lucide-react'
 import { UNCATEGORIZED_ID, type Folder, type SessionMeta, type Tree } from '@shared/types'
 import {
+  canMoveFolder,
+  compareFolders,
+  compareSessions,
   createFolder,
   createSession,
-  descendantFolderIds,
   makeSessionPermanent,
   moveFolder,
   moveSession,
   openTab,
+  placeFolder,
+  placeSession,
   renameFolder,
   renameSession,
   toggleFolder,
@@ -22,15 +34,52 @@ import RenameInput from '../common/RenameInput'
 type DragItem = { kind: 'session' | 'folder'; id: string }
 let dragItem: DragItem | null = null
 
-const collator = new Intl.Collator('zh-CN', { numeric: true })
+const sortFolders = (folders: Folder[]): Folder[] => [...folders].sort(compareFolders)
 
-function sortFolders(folders: Folder[]): Folder[] {
-  return [...folders].sort((a, b) => {
-    if (a.id === UNCATEGORIZED_ID) return -1
-    if (b.id === UNCATEGORIZED_ID) return 1
-    return collator.compare(a.name, b.name)
-  })
+/** 拖放位置：插到这一行之前、之后（排序），或放入这个文件夹 */
+type Zone = 'before' | 'after' | 'into'
+
+/** 列表中 id 之后、不是正在拖动的那一项的下一项；没有时为 null（排到最后） */
+function nextId(list: { id: string }[], id: string): string | null {
+  const i = list.findIndex((x) => x.id === id)
+  return list.slice(i + 1).find((x) => x.id !== dragItem?.id)?.id ?? null
 }
+
+/** 行的拖放处理：compute 根据鼠标位置给出拖放位置（null 表示不能放），drop 执行 */
+function useDropZone(
+  compute: (e: React.DragEvent<HTMLElement>) => Zone | null,
+  drop: (zone: Zone) => void
+): { zone: Zone | null; handlers: React.HTMLAttributes<HTMLElement> } {
+  const [zone, setZone] = useState<Zone | null>(null)
+  return {
+    zone,
+    handlers: {
+      onDragOver: (e) => {
+        if (!dragItem) return
+        // 行上的拖放不再交给目录树的空白处（移到根层级）处理
+        e.stopPropagation()
+        const z = compute(e)
+        if (z) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+        }
+        setZone(z)
+      },
+      onDragLeave: () => setZone(null),
+      onDrop: (e) => {
+        if (!dragItem) return
+        e.preventDefault()
+        e.stopPropagation()
+        const z = compute(e)
+        setZone(null)
+        if (z) drop(z)
+        dragItem = null
+      }
+    }
+  }
+}
+
+const zoneClass = (zone: Zone | null): string => (zone === 'into' ? ' drop-over' : zone ? ` drop-${zone}` : '')
 
 /** 树的索引：父 → 子文件夹、文件夹 → 会话 */
 function useIndex(tree: Tree): {
@@ -51,7 +100,7 @@ function useIndex(tree: Tree): {
       arr.push(s)
       folderSessions.set(s.folderId, arr)
     }
-    for (const v of folderSessions.values()) v.sort((a, b) => b.createdAt - a.createdAt)
+    for (const v of folderSessions.values()) v.sort(compareSessions)
     return { childFolders, folderSessions }
   }, [tree])
 }
@@ -83,7 +132,16 @@ const rowStyle = (depth: number): React.CSSProperties =>
 const guideStyle = (depth: number): React.CSSProperties =>
   ({ '--guide-x': `${0.5 + depth * 0.9}rem` }) as React.CSSProperties
 
-function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): React.JSX.Element {
+function SessionNode({
+  meta,
+  depth,
+  siblings
+}: {
+  meta: SessionMeta
+  depth: number
+  /** 同一文件夹中按显示顺序排列的会话 */
+  siblings: SessionMeta[]
+}): React.JSX.Element {
   const active = useApp((s) => s.settings.ui.activeTab === meta.id)
   const streaming = useApp((s) => !!s.streams[meta.id])
   const tree = useApp((s) => s.tree)
@@ -91,6 +149,18 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
   const selected = useUi((s) => s.selected?.id === meta.id)
   const { setRenaming, openMenu, select } = useUi.getState()
   const Icon = meta.temporary ? MessageSquareDashed : MessageSquare
+  // 拖动会话到另一个会话的上半部分插到它前面，下半部分插到它后面
+  const { zone, handlers } = useDropZone(
+    (e) => {
+      if (dragItem?.kind !== 'session' || dragItem.id === meta.id) return null
+      const r = e.currentTarget.getBoundingClientRect()
+      return e.clientY < r.top + r.height / 2 ? 'before' : 'after'
+    },
+    (z) => {
+      if (!dragItem) return
+      placeSession(dragItem.id, meta.folderId, z === 'before' ? meta.id : nextId(siblings, meta.id))
+    }
+  )
 
   const onMenu = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -101,7 +171,11 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
       ...(meta.temporary ? [{ label: '转为正式会话', onClick: () => makeSessionPermanent(meta.id) }] : []),
       { separator: true },
       { label: '移动到', header: true },
-      ...moveTargets(tree, (fid) => moveSession(meta.id, fid), (fid) => fid === meta.folderId),
+      ...moveTargets(
+        tree,
+        (fid) => moveSession(meta.id, fid),
+        (fid) => fid === meta.folderId
+      ),
       { separator: true },
       { label: '删除（移到回收站）', danger: true, onClick: () => trashSession(meta.id) }
     ])
@@ -109,7 +183,7 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
 
   return (
     <div
-      className={`tree-row session-row${active ? ' active' : ''}${selected ? ' selected' : ''}`}
+      className={`tree-row session-row${active ? ' active' : ''}${selected ? ' selected' : ''}${zoneClass(zone)}`}
       style={rowStyle(depth)}
       draggable={!renaming}
       onDragStart={(e) => {
@@ -118,6 +192,7 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
         e.dataTransfer.setData('text/plain', meta.title)
       }}
       onDragEnd={() => (dragItem = null)}
+      {...handlers}
       onFocus={() => select({ kind: 'session', id: meta.id })}
       onClick={() => {
         select({ kind: 'session', id: meta.id })
@@ -152,30 +227,50 @@ function SessionNode({ meta, depth }: { meta: SessionMeta; depth: number }): Rea
 function FolderNode({
   folder,
   depth,
-  index
+  index,
+  siblings
 }: {
   folder: Folder
   depth: number
   index: ReturnType<typeof useIndex>
+  /** 同级按显示顺序排列的文件夹 */
+  siblings: Folder[]
 }): React.JSX.Element {
   const collapsed = useApp((s) => s.settings.ui.collapsedFolders.includes(folder.id))
   const tree = useApp((s) => s.tree)
   const renaming = useUi((s) => s.renamingId === folder.id)
   const selected = useUi((s) => s.selected?.id === folder.id)
   const { setRenaming, openMenu, select } = useUi.getState()
-  const [dropOver, setDropOver] = useState(false)
   /** 按下鼠标前是否已选中（按下时获得焦点就会选中，所以须在按下时记录） */
   const wasSelected = useRef(false)
   const isUncat = folder.id === UNCATEGORIZED_ID
   const subFolders = index.childFolders.get(folder.id) ?? []
   const sessions = index.folderSessions.get(folder.id) ?? []
 
-  const canDrop = (): boolean => {
-    if (!dragItem) return false
-    if (dragItem.kind === 'session') return true
-    if (isUncat || dragItem.id === folder.id) return false
-    return !descendantFolderIds(tree, dragItem.id).has(folder.id)
-  }
+  const open = !collapsed && (subFolders.length > 0 || sessions.length > 0)
+  /**
+   * 会话拖到文件夹行上：放入。
+   * 文件夹拖到文件夹行上：上沿插到它前面，下沿插到它后面（展开且有内容时下沿紧接其子项，算放入），中间放入。
+   */
+  const { zone, handlers } = useDropZone(
+    (e) => {
+      if (!dragItem || dragItem.id === folder.id) return null
+      if (dragItem.kind === 'session') return 'into'
+      const r = e.currentTarget.getBoundingClientRect()
+      const y = (e.clientY - r.top) / r.height
+      const z: Zone = y < 0.25 ? 'before' : y > 0.75 && !open ? 'after' : 'into'
+      // 「未分类」始终在最前，也不能有子文件夹：只能插到它后面
+      if (isUncat && z !== 'after') return null
+      const parent = z === 'into' ? folder.id : folder.parentId
+      return canMoveFolder(tree, dragItem.id, parent) ? z : null
+    },
+    (z) => {
+      if (!dragItem) return
+      if (dragItem.kind === 'session') moveSession(dragItem.id, folder.id)
+      else if (z === 'into') moveFolder(dragItem.id, folder.id)
+      else placeFolder(dragItem.id, folder.parentId, z === 'before' ? folder.id : nextId(siblings, folder.id))
+    }
+  )
 
   const onMenu = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -196,7 +291,7 @@ function FolderNode({
   return (
     <div className="tree-folder">
       <div
-        className={`tree-row folder-row${dropOver ? ' drop-over' : ''}${isUncat ? ' uncategorized' : ''}${selected ? ' selected' : ''}`}
+        className={`tree-row folder-row${zoneClass(zone)}${isUncat ? ' uncategorized' : ''}${selected ? ' selected' : ''}`}
         style={rowStyle(depth)}
         draggable={!isUncat && !renaming}
         onDragStart={(e) => {
@@ -205,23 +300,7 @@ function FolderNode({
           e.dataTransfer.setData('text/plain', folder.name)
         }}
         onDragEnd={() => (dragItem = null)}
-        onDragOver={(e) => {
-          if (!canDrop()) return
-          e.preventDefault()
-          e.stopPropagation()
-          e.dataTransfer.dropEffect = 'move'
-          setDropOver(true)
-        }}
-        onDragLeave={() => setDropOver(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          setDropOver(false)
-          if (!dragItem || !canDrop()) return
-          if (dragItem.kind === 'session') moveSession(dragItem.id, folder.id)
-          else moveFolder(dragItem.id, folder.id)
-          dragItem = null
-        }}
+        {...handlers}
         onFocus={() => select({ kind: 'folder', id: folder.id })}
         onMouseDown={() => (wasSelected.current = useUi.getState().selected?.id === folder.id)}
         // 第一下只选中，已选中时再点才展开或收起
@@ -259,10 +338,10 @@ function FolderNode({
       {!collapsed && (
         <div className="tree-children" style={guideStyle(depth)}>
           {subFolders.map((f) => (
-            <FolderNode key={f.id} folder={f} depth={depth + 1} index={index} />
+            <FolderNode key={f.id} folder={f} depth={depth + 1} index={index} siblings={subFolders} />
           ))}
           {sessions.map((s) => (
-            <SessionNode key={s.id} meta={s} depth={depth + 1} />
+            <SessionNode key={s.id} meta={s} depth={depth + 1} siblings={sessions} />
           ))}
           {subFolders.length === 0 && sessions.length === 0 && (
             <div className="tree-empty" style={indentStyle(depth + 2)}>
@@ -329,7 +408,7 @@ export default function FolderTree(): React.JSX.Element {
       }}
     >
       {roots.map((f) => (
-        <FolderNode key={f.id} folder={f} depth={0} index={index} />
+        <FolderNode key={f.id} folder={f} depth={0} index={index} siblings={roots} />
       ))}
     </div>
   )
