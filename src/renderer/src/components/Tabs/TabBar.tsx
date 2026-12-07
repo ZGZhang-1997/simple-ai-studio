@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, MessageSquare, MessageSquareDashed, Plus, X } from 'lucide-react'
-import { closeTabs, createSession, moveTab, openTab, useApp } from '../../store/appStore'
+import { activateTab, closeTabs, createSession, moveTab, pinTab, useApp } from '../../store/appStore'
 import { useUi } from '../../store/uiStore'
 
 let dragTab: string | null = null
@@ -11,6 +11,7 @@ function Tab({ id }: { id: string }): React.JSX.Element {
   const Icon = temporary ? MessageSquareDashed : MessageSquare
   const active = useApp((s) => s.settings.ui.activeTab === id)
   const streaming = useApp((s) => !!s.streams[id])
+  const preview = useApp((s) => s.preview === id)
   const [over, setOver] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -21,8 +22,9 @@ function Tab({ id }: { id: string }): React.JSX.Element {
   return (
     <div
       ref={ref}
-      className={`tab${active ? ' active' : ''}${over ? ' drop-before' : ''}`}
-      title={title}
+      className={`tab${active ? ' active' : ''}${preview ? ' preview' : ''}${over ? ' drop-before' : ''}`}
+      title={preview ? `${title}（预览中，双击标签固定）` : title}
+      onDoubleClick={() => pinTab(id)}
       draggable
       onDragStart={(e) => {
         dragTab = id
@@ -47,7 +49,7 @@ function Tab({ id }: { id: string }): React.JSX.Element {
         dragTab = null
       }}
       onMouseDown={(e) => {
-        if (e.button === 0) void openTab(id)
+        if (e.button === 0) activateTab(id)
       }}
       onAuxClick={(e) => {
         if (e.button === 1) {

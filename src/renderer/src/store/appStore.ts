@@ -48,6 +48,11 @@ interface AppState {
   expanded: Record<string, Record<string, boolean>>
   /** 正在生成的请求，按会话 ID 索引 */
   streams: Record<string, StreamInfo>
+  /**
+   * 预览中的标签页（仅内存）：在目录树中单击打开，单击别的会话时自动关闭；
+   * 双击会话、点击或在输入框中打字、开始生成后转为固定的标签页
+   */
+  preview: string | null
 }
 
 export const useApp = create<AppState>(() => ({
@@ -58,7 +63,8 @@ export const useApp = create<AppState>(() => ({
   version: '',
   sessions: {},
   expanded: {},
-  streams: {}
+  streams: {},
+  preview: null
 }))
 
 const get = useApp.getState
@@ -213,22 +219,61 @@ function updateUi(patch: Partial<Settings['ui']>): void {
 // =====================================================================
 // 标签页
 // =====================================================================
-export async function openTab(id: string): Promise<void> {
-  const { settings, sessions } = get()
-  if (settings.ui.openTabs.includes(id)) {
-    updateUi({ activeTab: id })
-    return
-  }
-  let data = sessions[id]
+/** 把会话内容加载到内存（打开标签页前） */
+async function loadForTab(id: string): Promise<void> {
+  let data = get().sessions[id]
   if (!data) data = normalizeSession(await api.loadSession(id), id, get().settings)
   set((s) => ({
     sessions: { ...s.sessions, [id]: data },
     // 新打开的会话：所有轮次均为收起状态
     expanded: { ...s.expanded, [id]: {} }
   }))
+}
+
+/** 打开会话为固定的标签页（已在预览中的转为固定） */
+export async function openTab(id: string): Promise<void> {
+  pinTab(id)
+  if (get().settings.ui.openTabs.includes(id)) {
+    updateUi({ activeTab: id })
+    return
+  }
+  await loadForTab(id)
   const ui = get().settings.ui
   if (!ui.openTabs.includes(id)) updateUi({ openTabs: [...ui.openTabs, id], activeTab: id })
   else updateUi({ activeTab: id })
+}
+
+/**
+ * 在目录树中单击会话：预览打开。
+ * 之前预览中（尚未转为固定）的标签页随之关闭，新的预览标签放在它的位置；已打开的会话直接切换过去。
+ * 关闭预览标签只是收起标签，不删除空会话，也不把临时会话送入回收站。
+ */
+export async function openPreview(id: string): Promise<void> {
+  if (get().settings.ui.openTabs.includes(id)) {
+    updateUi({ activeTab: id })
+    const prev = get().preview
+    if (prev && prev !== id) releaseTab(prev)
+    return
+  }
+  await loadForTab(id)
+  const prev = get().preview
+  const tabs = get().settings.ui.openTabs.filter((t) => t !== id)
+  const i = prev ? tabs.indexOf(prev) : -1
+  if (i >= 0) tabs.splice(i + 1, 0, id)
+  else tabs.push(id)
+  updateUi({ openTabs: tabs, activeTab: id })
+  set({ preview: id })
+  if (prev && prev !== id) releaseTab(prev)
+}
+
+/** 切换到已打开的标签页（预览中的保持预览） */
+export function activateTab(id: string): void {
+  if (get().settings.ui.openTabs.includes(id)) updateUi({ activeTab: id })
+}
+
+/** 预览中的标签页转为固定的标签页 */
+export function pinTab(id: string): void {
+  if (get().preview === id) set({ preview: null })
 }
 
 /** 没有任何对话的会话（内容文件缺失或损坏的不算） */
@@ -281,6 +326,7 @@ function releaseTab(id: string): void {
   const ui = get().settings.ui
   const idx = ui.openTabs.indexOf(id)
   if (idx < 0) return
+  if (get().preview === id) set({ preview: null })
   rememberParams(id)
   const openTabs = ui.openTabs.filter((t) => t !== id)
   let activeTab = ui.activeTab
@@ -850,6 +896,8 @@ function startStream(sessionId: string, turnId: string): void {
   const info: StreamInfo = { requestId, sessionId, turnId }
   requests.set(requestId, info)
   set((st) => ({ streams: { ...st.streams, [sessionId]: info } }))
+  // 生成中的会话不随预览自动关闭
+  pinTab(sessionId)
 
   if (!provider) {
     handleChatEvent({ requestId, type: 'error', message: `未找到模型厂商：${s.params.providerId}` })

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUp, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
 import type { ChatParams } from '@shared/types'
-import { sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
+import { pinTab, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { defaultParams } from '@shared/defaults'
 import { countCustomParams } from '@shared/providers'
 import { useUi } from '../../store/uiStore'
@@ -113,7 +113,10 @@ export default function Composer({
           value={text}
           rows={1}
           onChange={(e) => setText(e.target.value)}
+          // 手动点进输入框或在其中打字：预览中的会话转为固定的标签页（打开时自动获得焦点不算）
+          onMouseDown={() => pinTab(sessionId)}
           onKeyDown={(e) => {
+            pinTab(sessionId)
             if (e.key === 'Enter' && e.ctrlKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               send()

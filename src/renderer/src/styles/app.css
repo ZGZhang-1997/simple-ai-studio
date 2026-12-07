@@ -579,6 +579,10 @@ input[type='radio'] {
 .tab.active .tab-icon {
   color: var(--accent);
 }
+/* 预览中的标签页：标题为斜体 */
+.tab.preview .tab-title {
+  font-style: italic;
+}
 .tab-title {
   flex: 1;
   min-width: 0;
@@ -761,7 +765,7 @@ input[type='radio'] {
   flex-direction: row;
   align-items: flex-start;
   gap: 0.6rem;
-  padding: 0.55rem 0.6rem 0.55rem 0.7rem;
+  padding: 0.45rem 0.6rem 0.45rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-box);
   background: var(--bg-user);
@@ -848,6 +852,7 @@ input[type='radio'] {
   background: var(--bg-user);
   border: 1px solid var(--border);
   border-radius: var(--radius-box);
+  padding: 0.5rem 0.75rem;
 }
 /* 展开的一轮：向下滚动时提问停在顶部（上边框与会话名条的下边线重合），直到这一轮整体滚出 */
 .user-sticky {
@@ -970,7 +975,7 @@ body.resizing .toc-resizer.active {
   display: flex;
   align-items: center;
   gap: 0.15rem;
-  margin-top: 0.35rem;
+  margin-top: 0.1rem;
   min-height: 1.65rem;
 }
 .msg-time {
@@ -1142,7 +1147,7 @@ body.resizing .toc-resizer.active {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-box);
   background: var(--bg-input);
-  padding: 0.6rem 0.6rem 0.45rem 0.9rem;
+  padding: 0.45rem 0.5rem 0.35rem 0.75rem;
   transition: border-color 0.15s;
 }
 .composer-box:focus-within {
@@ -1166,7 +1171,7 @@ body.resizing .toc-resizer.active {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  margin-top: 0.4rem;
+  margin-top: 0.25rem;
   margin-left: -0.35rem;
   flex-wrap: wrap;
 }

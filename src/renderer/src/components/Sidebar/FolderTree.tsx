@@ -19,6 +19,7 @@ import {
   makeSessionPermanent,
   moveFolder,
   moveSession,
+  openPreview,
   openTab,
   placeEntry,
   entryKey,
@@ -125,7 +126,7 @@ function moveToMenu(
   return { label: '移动到', children: [...extra, ...build(null)] }
 }
 
-/** 打开会话并把光标移到输入框（单击只打开并保持目录树焦点，以便按 Del 删除） */
+/** 打开会话为固定的标签页并把光标移到输入框（单击只预览，并保持目录树焦点，以便按 Del 删除） */
 async function openAndFocus(id: string): Promise<void> {
   await openTab(id)
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer-input')?.focus())
@@ -203,7 +204,7 @@ function SessionNode({
       onFocus={() => select({ kind: 'session', id: meta.id })}
       onClick={() => {
         select({ kind: 'session', id: meta.id })
-        void openTab(meta.id)
+        void openPreview(meta.id)
       }}
       onDoubleClick={() => void openAndFocus(meta.id)}
       onContextMenu={onMenu}
