@@ -9,9 +9,7 @@ import {
   TableOfContents
 } from 'lucide-react'
 import { AUX_RATIO } from '@shared/defaults'
-import type { Tree } from '@shared/types'
 import {
-  childEntries,
   closeAux,
   makeSessionPermanent,
   openAux,
@@ -21,7 +19,8 @@ import {
   setSessionToc,
   useApp
 } from '../../store/appStore'
-import { useUi, type MenuItem } from '../../store/uiStore'
+import { useUi } from '../../store/uiStore'
+import { auxSessionItems } from '../common/auxMenu'
 import RenameInput from '../common/RenameInput'
 import AuxPane from './AuxPane'
 import TurnItem from './TurnItem'
@@ -29,17 +28,6 @@ import Composer from './Composer'
 
 /** 距底部小于该距离视为停在底部，生成过程中跟随新内容 */
 const STICK_GAP = 60
-
-/** 选择辅助窗口中的会话：先是「本会话」，其余按文件夹逐级弹出 */
-function auxMenu(tree: Tree, mainId: string): MenuItem[] {
-  const build = (parent: string | null): MenuItem[] =>
-    childEntries(tree, parent).map((e) => {
-      if (e.kind === 'session') return { label: e.item.title, onClick: () => openAux(mainId, e.item.id) }
-      const sub = build(e.item.id)
-      return { label: e.item.name, children: sub.length ? sub : [{ label: '（没有会话）', disabled: true }] }
-    })
-  return [{ label: '本会话', onClick: () => openAux(mainId, mainId) }, { separator: true }, ...build(null)]
-}
 
 const clampRatio = (r: number): number => Math.min(AUX_RATIO.max, Math.max(AUX_RATIO.min, r))
 
@@ -201,7 +189,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
               onClick={(e) => {
                 if (aux) return closeAux(sessionId)
                 const r = e.currentTarget.getBoundingClientRect()
-                useUi.getState().openMenu(r.left, r.bottom + 4, auxMenu(useApp.getState().tree, sessionId))
+                useUi.getState().openMenu(r.left, r.bottom + 4, auxSessionItems(useApp.getState().tree, sessionId, (id) => openAux(sessionId, id)))
               }}
             >
               <Columns2 size="1em" />

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, MessageSquare, MessageSquareDashed, Plus, X } from 'lucide-react'
-import { activateTab, closeTabs, createSession, moveTab, pinTab, useApp } from '../../store/appStore'
+import { activateTab, closeTabs, createSession, moveTab, openWithAux, pinTab, useApp } from '../../store/appStore'
 import { useUi } from '../../store/uiStore'
+import { auxMenuItem } from '../common/auxMenu'
 
 let dragTab: string | null = null
 
@@ -59,11 +60,9 @@ function Tab({ id }: { id: string }): React.JSX.Element {
       }}
       onContextMenu={(e) => {
         e.preventDefault()
-        const tabs = useApp.getState().settings.ui.openTabs
         useUi.getState().openMenu(e.clientX, e.clientY, [
           { label: '关闭', onClick: () => void closeTabs([id]) },
-          { label: '关闭其他标签', onClick: () => void closeTabs(tabs.filter((t) => t !== id)) },
-          { label: '关闭全部标签', onClick: () => void closeTabs(tabs) }
+          auxMenuItem(useApp.getState().tree, id, (auxId) => void openWithAux(id, auxId))
         ])
       }}
     >

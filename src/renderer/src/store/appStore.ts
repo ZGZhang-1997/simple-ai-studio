@@ -892,6 +892,13 @@ export function openAux(mainId: string, auxId: string): void {
   saveSessionSoon(mainId)
 }
 
+/** 右键菜单「作为辅助窗口：」：切换到（或打开）主会话，并在其辅助窗口中打开另一个会话 */
+export async function openWithAux(mainId: string, auxId: string): Promise<void> {
+  if (get().settings.ui.openTabs.includes(mainId)) activateTab(mainId)
+  else await openTab(mainId)
+  openAux(mainId, auxId)
+}
+
 export function closeAux(mainId: string): void {
   updateSession(mainId, (s) => (s.aux ? { ...s, aux: { ...s.aux, open: false } } : s))
   saveSessionSoon(mainId)
