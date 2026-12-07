@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { join } from 'node:path'
+import { destroyAuxWindow, getMainWindow, setupAuxWindow } from './auxWindow'
 import { applyProxy, registerIpc, titleBarOverlay } from './ipc'
 import { handlePreviewProtocol, PREVIEW_SCHEME, registerPreviewScheme } from './render'
 import { setupPaths } from './paths'
@@ -62,6 +63,7 @@ async function createWindow(): Promise<void> {
   })
   win.setMenuBarVisibility(false)
   win.removeMenu()
+  setupAuxWindow(win)
   if (state.maximized) win.maximize()
   // 非整数缩放（如 125%）下系统返回的尺寸与设定值有取整误差，若每次都保存会逐次累加，
   // 因此记录启动后的实际尺寸：用户没有调整过大小时，关闭时仍保存原来的数值
@@ -110,6 +112,7 @@ async function createWindow(): Promise<void> {
     const finish = async (): Promise<void> => {
       if (flushed) return
       flushed = true
+      destroyAuxWindow()
       await storage
         .writeJsonAtomic(windowStatePath(), { ...b, maximized: win.isMaximized() })
         .catch(() => undefined)
@@ -133,7 +136,7 @@ if (!setupPaths()) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const win = BrowserWindow.getAllWindows()[0]
+    const win = getMainWindow()
     if (win) {
       if (win.isMinimized()) win.restore()
       win.focus()

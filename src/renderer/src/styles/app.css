@@ -688,28 +688,18 @@ input[type='radio'] {
 .aux-pane > .chat-toolbar button {
   cursor: pointer;
 }
-/* 小窗：浮在会话区上，可拖动四边和四角调整大小（拖动条向窗外多伸出一点，便于抓住） */
-.aux-pane.floating {
-  position: absolute;
-  z-index: 20;
+/* 小窗：独立的无边框系统窗口，整个窗口就是辅助窗口 */
+body.aux-window {
+  overflow: hidden;
+}
+.aux-pane.window {
+  position: fixed;
+  inset: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-box);
+  border-radius: 0;
   background: var(--bg);
-  box-shadow:
-    0 0.75rem 2rem rgba(0, 0, 0, 0.18),
-    0 0.15rem 0.5rem rgba(0, 0, 0, 0.08);
 }
-/* 窗口本身不裁剪（否则圆角处的拖动条点不到），名字条和内容区各自做圆角 */
-.aux-pane.floating > .chat-toolbar {
-  border-radius: var(--radius-box) var(--radius-box) 0 0;
-}
-.aux-pane.floating > .chat-scroll {
-  border-radius: 0 0 var(--radius-box) var(--radius-box);
-}
-/* 拖到右边界、松开即回到分屏 */
-.aux-pane.floating.docking {
-  opacity: 0.55;
-}
+/* 小窗拖到会话区右边界时，主窗口中预览分屏的位置 */
 .aux-dock-hint {
   position: absolute;
   top: 0;
@@ -720,61 +710,62 @@ input[type='radio'] {
   border: 2px dashed var(--accent);
   pointer-events: none;
 }
+/* 小窗四边和四角的拖动条：贴着窗口内侧，边 10px、角 22px，便于抓住 */
 .aux-handle {
   position: absolute;
   z-index: 6;
 }
 .aux-handle.n,
 .aux-handle.s {
-  left: 0.6rem;
-  right: 0.6rem;
-  height: 8px;
+  left: 22px;
+  right: 22px;
+  height: 10px;
   cursor: ns-resize;
 }
 .aux-handle.n {
-  top: -4px;
+  top: 0;
 }
 .aux-handle.s {
-  bottom: -4px;
+  bottom: 0;
 }
 .aux-handle.e,
 .aux-handle.w {
-  top: 0.6rem;
-  bottom: 0.6rem;
-  width: 8px;
+  top: 22px;
+  bottom: 22px;
+  width: 10px;
   cursor: ew-resize;
 }
 .aux-handle.e {
-  right: -4px;
+  right: 0;
 }
 .aux-handle.w {
-  left: -4px;
+  left: 0;
 }
 .aux-handle.ne,
 .aux-handle.nw,
 .aux-handle.se,
 .aux-handle.sw {
-  width: calc(0.6rem + 4px);
-  height: calc(0.6rem + 4px);
+  width: 22px;
+  height: 22px;
 }
 .aux-handle.ne {
-  top: -4px;
-  right: -4px;
+  top: 0;
+  right: 0;
   cursor: nesw-resize;
 }
 .aux-handle.nw {
-  top: -4px;
-  left: -4px;
+  top: 0;
+  left: 0;
   cursor: nwse-resize;
 }
 .aux-handle.se {
-  bottom: -4px;
-  right: -4px;
+  bottom: 0;
+  right: 0;
   cursor: nwse-resize;
 }
 .aux-handle.sw {
-  bottom: -4px;
-  left: -4px;
+  bottom: 0;
+  left: 0;
   cursor: nesw-resize;
 }
 /* 拖动或调整小窗时：鼠标样式固定（由 body 的 cursor 决定），文字不被选中 */
@@ -1004,6 +995,10 @@ body.dragging * {
       0 -0.6rem 0 0.25rem var(--bg),
       0 0.35rem 0.6rem -0.2rem rgba(0, 0, 0, 0.25);
   }
+}
+/* 辅助窗口（分屏和小窗）中提问不停在顶部，随内容直接滚走 */
+.aux-pane .user-sticky {
+  position: static;
 }
 /* 很长的提问在框内滚动，停在顶部时不至于占满窗口 */
 .user-sticky .user-text {

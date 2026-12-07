@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Api, ChatEvent } from '../shared/types'
+import type { Api, AuxWindowAction, AuxWindowData, ChatEvent } from '../shared/types'
 
 const api: Api = {
   getInitialState: () => ipcRenderer.invoke('state:get'),
@@ -35,6 +35,21 @@ const api: Api = {
   openFile: (sessionId, id, name) => ipcRenderer.invoke('files:open', sessionId, id, name),
   checkRemoteFiles: (sessionId, provider, list) => ipcRenderer.invoke('files:checkRemote', sessionId, provider, list),
   updateFromSource: (sessionId, file) => ipcRenderer.invoke('files:updateFromSource', sessionId, file),
+  auxWindowShow: (rect) => ipcRenderer.send('auxwin:show', rect),
+  auxWindowHide: () => ipcRenderer.send('auxwin:hide'),
+  auxWindowData: (data) => ipcRenderer.send('auxwin:data', data),
+  auxWindowDockArea: (rect) => ipcRenderer.send('auxwin:dockArea', rect),
+  auxWindowDrag: (drag) => ipcRenderer.send('auxwin:drag', drag),
+  onAuxWindowAction: (cb) => {
+    ipcRenderer.on('auxwin:action', (_e: IpcRendererEvent, a: AuxWindowAction) => cb(a))
+  },
+  auxWindowGetData: () => ipcRenderer.invoke('auxwin:getData'),
+  onAuxWindowData: (cb) => {
+    const listener = (_e: IpcRendererEvent, d: AuxWindowData): void => cb(d)
+    ipcRenderer.on('auxwin:data', listener)
+    return () => ipcRenderer.removeListener('auxwin:data', listener)
+  },
+  auxWindowAction: (a) => ipcRenderer.send('auxwin:action', a),
   onFlushRequest: (cb) => {
     ipcRenderer.on('app:flush', async () => {
       try {

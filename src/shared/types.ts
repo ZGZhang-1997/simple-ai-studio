@@ -1,3 +1,4 @@
+import type { ResizeDir } from './auxWindow'
 import type { MainDiagramKind, RenderResult } from './diagrams'
 
 // ---------- 目录树 ----------
@@ -165,8 +166,50 @@ export interface AuxState {
   sessionId: string
   /** 分屏时主会话区所占的宽度比例 */
   ratio: number
-  /** 小窗的位置和大小（相对会话区左上角，像素）；没有时为分屏 */
+  /** 小窗（独立的系统窗口，可在整个屏幕上移动）的位置和大小，屏幕坐标；没有时为分屏 */
   float?: AuxRect | null
+}
+
+/** 主窗口推送给小窗的内容：小窗只显示，不保存任何数据 */
+export interface AuxWindowData {
+  mainId: string
+  auxId: string
+  /** 外观、图表等设置（不含 API Key） */
+  settings: Settings
+  /** 辅助窗口中会话的目录信息；已删除时为 null */
+  meta: SessionMeta | null
+  session: SessionData | null
+  /** 辅助窗口中展开的轮次 */
+  expanded: Record<string, boolean>
+  /** 该会话正在生成 */
+  busy: boolean
+}
+
+/** 小窗中的操作（转给主窗口执行），以及主进程告诉主窗口的拖动结果 */
+export type AuxWindowAction =
+  | { type: 'close'; mainId: string }
+  | { type: 'toggle'; mainId: string; turnId: string }
+  | { type: 'expandAll'; mainId: string; expand: boolean }
+  /** 小窗移动或调整大小结束 */
+  | { type: 'bounds'; mainId: string; rect: AuxRect }
+  /** 拖到会话区右边界松开：回到分屏 */
+  | { type: 'dock'; mainId: string }
+  /** 拖动中是否位于会话区右边界（显示分屏预览） */
+  | { type: 'hint'; mainId: string; dock: boolean }
+
+/**
+ * 拖动或调整小窗：move 时给出新的位置和大小（从分屏拖出时），
+ * 或鼠标相对按下时移动的距离（在小窗中拖动时，由主进程按小窗原来的位置计算）；end 时结束
+ */
+export interface AuxWindowDrag {
+  mainId: string
+  phase: 'move' | 'end'
+  rect?: AuxRect
+  delta?: { x: number; y: number }
+  /** 移动时鼠标的屏幕坐标（判断是否拖到了会话区右边界） */
+  cursor?: { x: number; y: number }
+  /** 拖动的是哪条边或哪个角（调整大小，不判断是否回到分屏） */
+  resize?: ResizeDir
 }
 
 export interface AuxRect {
@@ -336,6 +379,23 @@ export interface Api {
   checkRemoteFiles(sessionId: string, provider: ProviderConfig, files: Attachment[]): Promise<ExpiredFile[]>
   /** 用原文件当前的内容替换保存的副本，返回更新后的文件信息 */
   updateFromSource(sessionId: string, file: Attachment): Promise<Attachment>
+  // ---------- 辅助窗口的小窗（独立的系统窗口） ----------
+  /** 主窗口：在给定位置显示小窗 */
+  auxWindowShow(rect: AuxRect): void
+  auxWindowHide(): void
+  /** 主窗口：推送小窗要显示的内容 */
+  auxWindowData(data: AuxWindowData): void
+  /** 主窗口：会话区在窗口中的位置（判断小窗是否拖到了会话区右边界） */
+  auxWindowDockArea(rect: AuxRect): void
+  /** 主窗口或小窗：拖动、调整小窗 */
+  auxWindowDrag(drag: AuxWindowDrag): void
+  /** 主窗口：小窗中的操作和拖动结果 */
+  onAuxWindowAction(cb: (a: AuxWindowAction) => void): void
+  /** 小窗：取得当前内容并接收之后的更新 */
+  auxWindowGetData(): Promise<AuxWindowData | null>
+  onAuxWindowData(cb: (d: AuxWindowData) => void): () => void
+  /** 小窗：把操作转给主窗口 */
+  auxWindowAction(a: AuxWindowAction): void
   /** 窗口关闭前调用：渲染进程在回调中保存所有未写盘的数据 */
   onFlushRequest(cb: () => Promise<void>): void
 }

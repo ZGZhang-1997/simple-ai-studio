@@ -9,14 +9,13 @@ import {
   TableOfContents
 } from 'lucide-react'
 import { AUX_RATIO } from '@shared/defaults'
-import type { AuxRect } from '@shared/types'
 import {
   closeAux,
   makeSessionPermanent,
   openAux,
   renameSession,
   setAllTurns,
-  setAuxFloat,
+  beginAuxWindowDrag,
   setAuxRatio,
   setSessionToc,
   useApp
@@ -24,7 +23,8 @@ import {
 import { useUi } from '../../store/uiStore'
 import { auxSessionItems } from '../common/auxMenu'
 import RenameInput from '../common/RenameInput'
-import AuxPane, { type ResizeDir } from './AuxPane'
+import { beginDrag, trackMouse } from '../../lib/drag'
+import AuxPane from './AuxPane'
 import TurnItem from './TurnItem'
 import Composer from './Composer'
 
@@ -33,47 +33,8 @@ const STICK_GAP = 60
 
 const clampRatio = (r: number): number => Math.min(AUX_RATIO.max, Math.max(AUX_RATIO.min, r))
 
-/** 小窗的最小尺寸 */
-const FLOAT_MIN = { w: 300, h: 220 }
-/** 拖动小窗时鼠标离会话区右边界小于该距离，松开即回到分屏 */
-const DOCK_ZONE = 24
 /** 拖动超过该距离才算开始拖动（分屏的名字条上单纯点击不变为小窗） */
 const DRAG_START = 5
-
-/** 小窗限制在会话区内（会话区变小时随之缩小） */
-function fitRect(r: AuxRect, W: number, H: number): AuxRect {
-  const w = Math.min(Math.max(r.w, FLOAT_MIN.w), W)
-  const h = Math.min(Math.max(r.h, FLOAT_MIN.h), H)
-  return {
-    w,
-    h,
-    x: Math.min(Math.max(r.x, 0), Math.max(0, W - w)),
-    y: Math.min(Math.max(r.y, 0), Math.max(0, H - h))
-  }
-}
-
-/** 拖动小窗的某条边或某个角调整大小 */
-function resizeRect(s: AuxRect, dir: ResizeDir, dx: number, dy: number, W: number, H: number): AuxRect {
-  let l = s.x
-  let t = s.y
-  let r = s.x + s.w
-  let b = s.y + s.h
-  if (dir.includes('w')) l = Math.min(Math.max(0, l + dx), r - FLOAT_MIN.w)
-  if (dir.includes('e')) r = Math.max(Math.min(W, r + dx), l + FLOAT_MIN.w)
-  if (dir.includes('n')) t = Math.min(Math.max(0, t + dy), b - FLOAT_MIN.h)
-  if (dir.includes('s')) b = Math.max(Math.min(H, b + dy), t + FLOAT_MIN.h)
-  return { x: l, y: t, w: r - l, h: b - t }
-}
-
-/** 拖动期间：鼠标样式固定，页面文字不被选中 */
-function beginDrag(cursor: string): () => void {
-  document.body.classList.add('dragging')
-  document.body.style.cursor = cursor
-  return () => {
-    document.body.classList.remove('dragging')
-    document.body.style.cursor = ''
-  }
-}
 
 export default function ChatView({ sessionId }: { sessionId: string }): React.JSX.Element {
   const session = useApp((s) => s.sessions[sessionId])
@@ -85,10 +46,9 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const [renaming, setRenaming] = useState(false)
   /** 拖动分界线过程中的比例（松开后才保存） */
   const [dragRatio, setDragRatio] = useState<number | null>(null)
-  /** 拖动或调整小窗过程中的位置和大小，以及是否将回到分屏（松开后才保存） */
-  const [live, setLive] = useState<{ rect: AuxRect; dock: boolean } | null>(null)
-  /** 会话区（主会话区 + 辅助窗口）的大小，用于把小窗限制在其中 */
-  const [box, setBox] = useState({ w: 0, h: 0 })
+  /** 正从分屏拖出小窗，或小窗被拖到会话区右边界（显示分屏预览） */
+  const draggingOut = useApp((s) => s.auxWinDrag === sessionId)
+  const dockHint = useApp((s) => s.auxDockHint)
   const splitRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -175,13 +135,16 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     }
   }, [])
 
-  // 记录会话区大小（先同步量一次，避免有小窗的会话打开时先闪一下分屏）
-  useLayoutEffect(() => {
+  // 告诉主进程会话区的位置：小窗拖到其右边界时回到分屏
+  useEffect(() => {
     const el = splitRef.current
     if (!el) return
-    const measure = (): void => setBox({ w: el.clientWidth, h: el.clientHeight })
-    measure()
-    const ro = new ResizeObserver(measure)
+    const report = (): void => {
+      const r = el.getBoundingClientRect()
+      window.api.auxWindowDockArea({ x: r.left, y: r.top, w: r.width, h: r.height })
+    }
+    report()
+    const ro = new ResizeObserver(report)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -199,12 +162,12 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const showToc = !session.hideToc
   const aux = session.aux?.open && session.aux.sessionId ? session.aux : null
   const ratio = dragRatio ?? clampRatio(Number(aux?.ratio) || AUX_RATIO.default)
-  const floatRect = live?.rect ?? (aux?.float && box.w > 0 ? fitRect(aux.float, box.w, box.h) : null)
-  const floating = !!aux && !!floatRect
+  /** 辅助窗口为小窗（独立的系统窗口，主会话区占满宽度） */
+  const floating = !!aux && (!!aux.float || draggingOut)
 
   /**
-   * 拖动辅助窗口的名字条：分屏时拖出变为小窗，小窗时移动位置；
-   * 拖到会话区右边界松开则回到分屏。
+   * 拖动分屏辅助窗口的名字条：拖出后变为小窗（独立的系统窗口），随鼠标在整个屏幕上移动；
+   * 松开时若在会话区右边界则仍为分屏（由主进程判断后告知）。
    */
   const startMove = (e: React.MouseEvent): void => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
@@ -214,63 +177,30 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     e.preventDefault()
     const b = split.getBoundingClientRect()
     const p = pane.getBoundingClientRect()
-    // 从分屏拖出时小窗的大小：不超过原宽度，高度约为会话区的六成
-    const size = floating
-      ? { w: p.width, h: p.height }
-      : { w: Math.min(p.width, 480), h: Math.max(FLOAT_MIN.h, Math.min(b.height * 0.6, 560)) }
+    // 小窗的大小：不超过原宽度，高度约为会话区的六成
+    const size = { w: Math.min(p.width, 480), h: Math.max(220, Math.min(b.height * 0.6, 560)) }
     // 鼠标在小窗中抓住的位置与拖动前对应
     const offX = (e.clientX - p.left) * (size.w / p.width)
     const offY = e.clientY - p.top
-    const sx = e.clientX
-    const sy = e.clientY
+    const sx = e.screenX
+    const sy = e.screenY
     let end: (() => void) | null = null
-    let result: { rect: AuxRect; dock: boolean } | null = null
-    const move = (ev: MouseEvent): void => {
-      if (!end) {
-        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < DRAG_START) return
-        end = beginDrag('move')
+    trackMouse(
+      (ev) => {
+        if (!end) {
+          if (Math.hypot(ev.screenX - sx, ev.screenY - sy) < DRAG_START) return
+          end = beginDrag('move')
+          beginAuxWindowDrag(sessionId)
+        }
+        const rect = { x: ev.screenX - offX, y: ev.screenY - offY, ...size }
+        window.api.auxWindowDrag({ mainId: sessionId, phase: 'move', rect, cursor: { x: ev.screenX, y: ev.screenY } })
+      },
+      () => {
+        if (!end) return
+        end()
+        window.api.auxWindowDrag({ mainId: sessionId, phase: 'end' })
       }
-      const rect = fitRect({ x: ev.clientX - b.left - offX, y: ev.clientY - b.top - offY, ...size }, b.width, b.height)
-      result = { rect, dock: ev.clientX >= b.right - DOCK_ZONE }
-      setLive(result)
-    }
-    const up = (): void => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
-      end?.()
-      if (result) setAuxFloat(sessionId, result.dock ? null : result.rect)
-      setLive(null)
-    }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
-  }
-
-  /** 拖动小窗的边或角调整大小 */
-  const startResize = (dir: ResizeDir, e: React.MouseEvent): void => {
-    if (e.button !== 0 || !floatRect) return
-    const split = splitRef.current
-    if (!split) return
-    e.preventDefault()
-    e.stopPropagation()
-    const b = split.getBoundingClientRect()
-    const start = floatRect
-    const sx = e.clientX
-    const sy = e.clientY
-    const end = beginDrag(getComputedStyle(e.currentTarget).cursor)
-    let rect = start
-    const move = (ev: MouseEvent): void => {
-      rect = resizeRect(start, dir, ev.clientX - sx, ev.clientY - sy, b.width, b.height)
-      setLive({ rect, dock: false })
-    }
-    const up = (): void => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
-      end()
-      setAuxFloat(sessionId, rect)
-      setLive(null)
-    }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
+    )
   }
 
   /** 拖动主会话区与辅助窗口的分界线（双击恢复默认比例） */
@@ -412,24 +342,16 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
           onDoubleClick={() => setAuxRatio(sessionId, AUX_RATIO.default)}
         />
       )}
-      {/* 分屏与小窗是同一个元素，切换时不重新加载、不丢失滚动位置 */}
-      {aux && (
+      {aux && !floating && (
         <AuxPane
           mainId={sessionId}
           auxId={aux.sessionId}
-          floating={floating}
-          docking={!!live?.dock}
-          style={
-            floatRect
-              ? { left: floatRect.x, top: floatRect.y, width: floatRect.w, height: floatRect.h }
-              : { flex: `${1 - ratio} 1 0` }
-          }
+          style={{ flex: `${1 - ratio} 1 0` }}
           onTitleDown={startMove}
-          onResizeDown={startResize}
         />
       )}
-      {/* 拖到右边界时预览分屏的位置 */}
-      {live?.dock && <div className="aux-dock-hint" style={{ left: `${ratio * 100}%` }} />}
+      {/* 小窗拖到会话区右边界时预览分屏的位置 */}
+      {floating && dockHint && <div className="aux-dock-hint" style={{ left: `${ratio * 100}%` }} />}
     </div>
   )
 }

@@ -11,7 +11,8 @@ import ContextMenu from './components/common/ContextMenu'
 import Dialog from './components/common/Dialog'
 import Toast from './components/common/Toast'
 
-function useAppearance(): void {
+/** 应用主题和字号；小窗（native = false）不改标题栏和系统主题，由主窗口负责 */
+export function useAppearance(native = true): void {
   const theme = useApp((s) => s.settings.appearance.theme)
   const fontSize = useApp((s) => s.settings.appearance.fontSize)
   const ready = useApp((s) => s.ready)
@@ -21,13 +22,13 @@ function useAppearance(): void {
     const apply = (): void => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      if (ready) void window.api.setTitleBar({ fontSize, dark })
+      if (ready && native) void window.api.setTitleBar({ fontSize, dark })
     }
     apply()
-    if (ready) void window.api.setNativeTheme(theme)
+    if (ready && native) void window.api.setNativeTheme(theme)
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [theme, fontSize, ready])
+  }, [theme, fontSize, ready, native])
 
   useEffect(() => {
     document.documentElement.style.fontSize = `${fontSize}px`

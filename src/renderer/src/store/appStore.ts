@@ -17,6 +17,8 @@ import {
   type ChatEvent,
   type ChatHistoryItem,
   type AuxRect,
+  type AuxWindowAction,
+  type AuxWindowData,
   type ChatParams,
   type ExpiredFile,
   type Folder,
@@ -32,6 +34,9 @@ import {
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
+
+/** 本页面是辅助窗口的小窗（独立的系统窗口）：只显示主窗口推送的内容，不读写数据，操作转给主窗口 */
+export const AUX_WINDOW = new URLSearchParams(location.search).has('auxWindow')
 
 export const newId = (): string => crypto.randomUUID().replace(/-/g, '').slice(0, 20)
 
@@ -60,6 +65,10 @@ interface AppState {
    * 双击会话、点击或在输入框中打字、开始生成后转为固定的标签页
    */
   preview: string | null
+  /** 正从分屏拖出小窗的主会话（松开前） */
+  auxWinDrag: string | null
+  /** 小窗正被拖到会话区右边界（显示分屏预览） */
+  auxDockHint: boolean
 }
 
 export const useApp = create<AppState>(() => ({
@@ -71,6 +80,8 @@ export const useApp = create<AppState>(() => ({
   sessions: {},
   expanded: {},
   auxExpanded: {},
+  auxWinDrag: null,
+  auxDockHint: false,
   streams: {},
   preview: null
 }))
@@ -163,6 +174,7 @@ export async function init(): Promise<void> {
   void seedRecentParams()
   api.onChatEvent(handleChatEvent)
   api.onFlushRequest(flushOnClose)
+  api.onAuxWindowAction(handleAuxWindowAction)
   // 清除回收站中超过保存时间的内容：启动时一次，之后每小时检查
   void purgeExpiredTrash()
   setInterval(() => void purgeExpiredTrash(), 3600_000)
@@ -886,6 +898,7 @@ async function loadAux(id: string): Promise<void> {
 // 切换标签页、打开或关闭辅助窗口时：加载新显示的会话，释放不再显示的
 let shownAux: string | null = null
 useApp.subscribe(() => {
+  if (AUX_WINDOW) return
   const next = visibleAux()
   if (next === shownAux) return
   const prev = shownAux
@@ -905,6 +918,7 @@ export function openAux(mainId: string, auxId: string): void {
 }
 
 export function closeAux(mainId: string): void {
+  if (AUX_WINDOW) return api.auxWindowAction({ type: 'close', mainId })
   updateSession(mainId, (s) => (s.aux ? { ...s, aux: { ...s.aux, open: false } } : s))
   saveSessionSoon(mainId)
 }
@@ -925,6 +939,7 @@ export function setAuxFloat(mainId: string, rect: AuxRect | null): void {
 
 /** 辅助窗口中各轮的展开与收起，与主会话区分开 */
 export function toggleAuxTurn(mainId: string, turnId: string): void {
+  if (AUX_WINDOW) return api.auxWindowAction({ type: 'toggle', mainId, turnId })
   set((s) => {
     const cur = { ...(s.auxExpanded[mainId] ?? {}) }
     if (cur[turnId]) delete cur[turnId]
@@ -934,11 +949,131 @@ export function toggleAuxTurn(mainId: string, turnId: string): void {
 }
 
 export function setAllAuxTurns(mainId: string, expand: boolean): void {
+  if (AUX_WINDOW) return api.auxWindowAction({ type: 'expandAll', mainId, expand })
   const auxId = get().sessions[mainId]?.aux?.sessionId
   const s = auxId ? get().sessions[auxId] : undefined
   const map: Record<string, boolean> = {}
   if (expand && s) for (const t of s.turns) map[t.id] = true
   set((st) => ({ auxExpanded: { ...st.auxExpanded, [mainId]: map } }))
+}
+
+// ---------- 小窗（独立的系统窗口）：主窗口负责显示、隐藏和推送内容 ----------
+/** 当前标签页的辅助窗口为小窗（或正从分屏拖出）时，小窗应显示的内容和位置 */
+function auxWindowTarget(): { mainId: string; auxId: string; rect: AuxRect | null } | null {
+  const { activeTab } = get().settings.ui
+  const aux = activeTab ? get().sessions[activeTab]?.aux : undefined
+  if (!activeTab || !aux?.open) return null
+  if (aux.float) return { mainId: activeTab, auxId: aux.sessionId, rect: aux.float }
+  if (get().auxWinDrag === activeTab) return { mainId: activeTab, auxId: aux.sessionId, rect: null }
+  return null
+}
+
+const sameRect = (a: AuxRect | null, b: AuxRect | null): boolean =>
+  !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+
+let winKey: string | null = null
+let winRect: AuxRect | null = null
+let winSent: Partial<AuxWindowData> = {}
+let winTimer: ReturnType<typeof setTimeout> | undefined
+let winPending: AuxWindowData | null = null
+
+function sendAuxWindowData(): void {
+  clearTimeout(winTimer)
+  winTimer = undefined
+  if (!winPending) return
+  // 小窗只需外观和图表设置，不传 API Key
+  const providers: Settings['providers'] = {}
+  api.auxWindowData({ ...winPending, settings: { ...winPending.settings, providers } })
+  winPending = null
+}
+
+function syncAuxWindow(): void {
+  const t = auxWindowTarget()
+  if (!t) {
+    if (winKey) {
+      api.auxWindowHide()
+      winKey = null
+      winRect = null
+      winSent = {}
+    }
+    return
+  }
+  const key = `${t.mainId}|${t.auxId}`
+  const st = get()
+  const data: AuxWindowData = {
+    mainId: t.mainId,
+    auxId: t.auxId,
+    settings: st.settings,
+    meta: st.tree.sessions.find((m) => m.id === t.auxId) ?? null,
+    session: st.sessions[t.auxId] ?? null,
+    expanded: st.auxExpanded[t.mainId] ?? {},
+    busy: !!st.streams[t.auxId]
+  }
+  const changed = (Object.keys(data) as (keyof AuxWindowData)[]).some((k) => data[k] !== winSent[k])
+  if (changed) {
+    winSent = data
+    winPending = data
+    // 换了会话立即推送；生成中的频繁更新合并后推送
+    if (key !== winKey) sendAuxWindowData()
+    else winTimer ??= setTimeout(sendAuxWindowData, 50)
+  }
+  if (t.rect && (key !== winKey || !sameRect(t.rect, winRect))) api.auxWindowShow(t.rect)
+  winKey = key
+  if (t.rect) winRect = t.rect
+}
+if (!AUX_WINDOW) useApp.subscribe(syncAuxWindow)
+
+/** 小窗中的操作和拖动结果（由主进程转来） */
+function handleAuxWindowAction(a: AuxWindowAction): void {
+  switch (a.type) {
+    case 'close':
+      closeAux(a.mainId)
+      break
+    case 'toggle':
+      toggleAuxTurn(a.mainId, a.turnId)
+      break
+    case 'expandAll':
+      setAllAuxTurns(a.mainId, a.expand)
+      break
+    case 'bounds':
+      setAuxFloat(a.mainId, a.rect)
+      set({ auxWinDrag: null, auxDockHint: false })
+      break
+    case 'dock':
+      setAuxFloat(a.mainId, null)
+      set({ auxWinDrag: null, auxDockHint: false })
+      break
+    case 'hint':
+      set({ auxDockHint: a.dock })
+      break
+  }
+}
+
+/** 分屏的名字条拖出会话区：开始显示小窗（松开后由主进程告知结果） */
+export function beginAuxWindowDrag(mainId: string): void {
+  set({ auxWinDrag: mainId })
+}
+
+// ---------- 预览中的标签页 ----------
+/** 预览中（斜体）的标签页连续显示超过该时间，转为固定的标签页（不把光标移到输入框） */
+const PREVIEW_PIN_MS = 30_000
+let previewTimer: { id: string; timer: ReturnType<typeof setTimeout> } | null = null
+if (!AUX_WINDOW) {
+  useApp.subscribe(() => {
+    const { preview, settings } = get()
+    const id = preview && settings.ui.activeTab === preview ? preview : null
+    if ((previewTimer?.id ?? null) === id) return
+    if (previewTimer) clearTimeout(previewTimer.timer)
+    previewTimer = id
+      ? {
+          id,
+          timer: setTimeout(() => {
+            previewTimer = null
+            if (get().preview === id && get().settings.ui.activeTab === id) pinTab(id)
+          }, PREVIEW_PIN_MS)
+        }
+      : null
+  })
 }
 
 export function deleteTurn(sessionId: string, turnId: string): void {
