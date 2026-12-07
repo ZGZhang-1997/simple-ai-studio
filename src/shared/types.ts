@@ -154,6 +154,17 @@ export interface SessionData {
   turns: Turn[]
   /** 隐藏展开轮次左侧的目录（默认显示） */
   hideToc?: boolean
+  /** 辅助窗口的状态（各会话分别保存） */
+  aux?: AuxState
+}
+
+/** 辅助窗口：在主会话右侧分屏显示的会话，只读，用于对照浏览 */
+export interface AuxState {
+  open: boolean
+  /** 辅助窗口中的会话（可以是主会话自己） */
+  sessionId: string
+  /** 主会话区所占的宽度比例 */
+  ratio: number
 }
 
 // ---------- 设置 ----------

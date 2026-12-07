@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import {
+  AUX_RATIO,
   defaultSettings,
   defaultTree,
   newSessionParams as paramsFromSettings,
@@ -49,6 +50,8 @@ interface AppState {
   sessions: Record<string, SessionData>
   /** 每个会话中处于展开状态的轮次（仅内存，不写盘；未列出的轮次为收起状态） */
   expanded: Record<string, Record<string, boolean>>
+  /** 辅助窗口中处于展开状态的轮次（仅内存），按主会话索引 */
+  auxExpanded: Record<string, Record<string, boolean>>
   /** 正在生成的请求，按会话 ID 索引 */
   streams: Record<string, StreamInfo>
   /**
@@ -66,6 +69,7 @@ export const useApp = create<AppState>(() => ({
   version: '',
   sessions: {},
   expanded: {},
+  auxExpanded: {},
   streams: {},
   preview: null
 }))
@@ -335,21 +339,24 @@ function releaseTab(id: string): void {
   let activeTab = ui.activeTab
   if (activeTab === id) activeTab = openTabs[Math.min(idx, openTabs.length - 1)] ?? null
   updateUi({ openTabs, activeTab })
-  // 未在生成中的会话从内存中释放（生成中的保留到完成后写盘）
-  if (!get().streams[id]) {
-    const pending = pendingTasks.get(`session:${id}`)
-    if (pending) {
-      clearTimeout(timers.get(`session:${id}`))
-      timers.delete(`session:${id}`)
-      pendingTasks.delete(`session:${id}`)
-      void pending()
-    }
-    set((s) => {
-      const sessions = { ...s.sessions }
-      delete sessions[id]
-      return { sessions }
-    })
+  // 未在生成中的会话从内存中释放（生成中的保留到完成后写盘；辅助窗口中正在显示的也保留）
+  if (!get().streams[id] && visibleAux() !== id) dropFromMemory(id)
+}
+
+/** 立即写盘尚未保存的修改，并从内存中释放会话 */
+function dropFromMemory(id: string): void {
+  const pending = pendingTasks.get(`session:${id}`)
+  if (pending) {
+    clearTimeout(timers.get(`session:${id}`))
+    timers.delete(`session:${id}`)
+    pendingTasks.delete(`session:${id}`)
+    void pending()
   }
+  set((s) => {
+    const sessions = { ...s.sessions }
+    delete sessions[id]
+    return { sessions }
+  })
 }
 
 export function moveTab(id: string, beforeId: string | null): void {
@@ -837,6 +844,82 @@ export function setAllTurns(sessionId: string, expand: boolean): void {
   const map: Record<string, boolean> = {}
   if (expand) for (const t of s.turns) map[t.id] = true
   set((st) => ({ expanded: { ...st.expanded, [sessionId]: map } }))
+}
+
+// =====================================================================
+// 辅助窗口：在主会话右侧分屏显示另一个（或同一个）会话，只读，用于对照浏览。
+// 打开与否、显示的会话和分屏比例保存在主会话中，各会话互不影响。
+// =====================================================================
+/** 当前标签页的辅助窗口中显示的会话（未打开时为 null） */
+function visibleAux(): string | null {
+  const { activeTab } = get().settings.ui
+  const aux = activeTab ? get().sessions[activeTab]?.aux : undefined
+  return aux?.open ? aux.sessionId : null
+}
+
+/** 辅助窗口不再显示的会话：没有在标签页中打开、也没有在生成的，从内存中释放 */
+function releaseIfUnused(id: string): void {
+  const { settings, streams, sessions } = get()
+  if (!sessions[id] || settings.ui.openTabs.includes(id) || streams[id] || visibleAux() === id) return
+  dropFromMemory(id)
+}
+
+/** 把辅助窗口中的会话加载到内存；已删除或无法读取的不加载（辅助窗口留空） */
+async function loadAux(id: string): Promise<void> {
+  if (get().sessions[id] || !get().tree.sessions.some((m) => m.id === id)) return
+  const data = await api.loadSession(id).catch(() => null)
+  if (!data || get().sessions[id] || !get().tree.sessions.some((m) => m.id === id)) return
+  set((s) => ({ sessions: { ...s.sessions, [id]: normalizeSession(data, id, get().settings) } }))
+  // 加载期间已切换到别处
+  releaseIfUnused(id)
+}
+
+// 切换标签页、打开或关闭辅助窗口时：加载新显示的会话，释放不再显示的
+let shownAux: string | null = null
+useApp.subscribe(() => {
+  const next = visibleAux()
+  if (next === shownAux) return
+  const prev = shownAux
+  shownAux = next
+  if (prev) releaseIfUnused(prev)
+  if (next) void loadAux(next)
+})
+
+/** 在主会话的辅助窗口中打开某个会话（可以是主会话自己） */
+export function openAux(mainId: string, auxId: string): void {
+  updateSession(mainId, (s) => ({ ...s, aux: { open: true, sessionId: auxId, ratio: s.aux?.ratio ?? AUX_RATIO.default } }))
+  set((st) => ({ auxExpanded: { ...st.auxExpanded, [mainId]: {} } }))
+  saveSessionSoon(mainId)
+}
+
+export function closeAux(mainId: string): void {
+  updateSession(mainId, (s) => (s.aux ? { ...s, aux: { ...s.aux, open: false } } : s))
+  saveSessionSoon(mainId)
+}
+
+/** 主会话区所占的宽度比例 */
+export function setAuxRatio(mainId: string, ratio: number): void {
+  const r = Math.round(Math.min(AUX_RATIO.max, Math.max(AUX_RATIO.min, ratio)) * 1000) / 1000
+  updateSession(mainId, (s) => (s.aux ? { ...s, aux: { ...s.aux, ratio: r } } : s))
+  saveSessionSoon(mainId)
+}
+
+/** 辅助窗口中各轮的展开与收起，与主会话区分开 */
+export function toggleAuxTurn(mainId: string, turnId: string): void {
+  set((s) => {
+    const cur = { ...(s.auxExpanded[mainId] ?? {}) }
+    if (cur[turnId]) delete cur[turnId]
+    else cur[turnId] = true
+    return { auxExpanded: { ...s.auxExpanded, [mainId]: cur } }
+  })
+}
+
+export function setAllAuxTurns(mainId: string, expand: boolean): void {
+  const auxId = get().sessions[mainId]?.aux?.sessionId
+  const s = auxId ? get().sessions[auxId] : undefined
+  const map: Record<string, boolean> = {}
+  if (expand && s) for (const t of s.turns) map[t.id] = true
+  set((st) => ({ auxExpanded: { ...st.auxExpanded, [mainId]: map } }))
 }
 
 export function deleteTurn(sessionId: string, turnId: string): void {

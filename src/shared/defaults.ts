@@ -10,6 +10,8 @@ import {
 
 /** 回复左侧目录的默认宽度与可调范围（px） */
 export const TOC_WIDTH = { default: 210, min: 120, max: 480 }
+/** 辅助窗口打开时主会话区所占的宽度比例 */
+export const AUX_RATIO = { default: 0.6, min: 0.3, max: 0.8 }
 
 /** 标签栏高度（rem），须与 theme.css 中的 --tab-h 一致 */
 export const TAB_BAR_REM = 2.5

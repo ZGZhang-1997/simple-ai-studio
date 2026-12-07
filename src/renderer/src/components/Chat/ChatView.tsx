@@ -1,12 +1,47 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, MessageSquarePlus, Pencil, Sparkles, TableOfContents } from 'lucide-react'
-import { makeSessionPermanent, renameSession, setAllTurns, setSessionToc, useApp } from '../../store/appStore'
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Columns2,
+  MessageSquarePlus,
+  Pencil,
+  Sparkles,
+  TableOfContents
+} from 'lucide-react'
+import { AUX_RATIO } from '@shared/defaults'
+import type { Tree } from '@shared/types'
+import {
+  childEntries,
+  closeAux,
+  makeSessionPermanent,
+  openAux,
+  renameSession,
+  setAllTurns,
+  setAuxRatio,
+  setSessionToc,
+  useApp
+} from '../../store/appStore'
+import { useUi, type MenuItem } from '../../store/uiStore'
 import RenameInput from '../common/RenameInput'
+import AuxPane from './AuxPane'
 import TurnItem from './TurnItem'
 import Composer from './Composer'
 
 /** 距底部小于该距离视为停在底部，生成过程中跟随新内容 */
 const STICK_GAP = 60
+
+/** 选择辅助窗口中的会话：先是「本会话」，其余按文件夹逐级弹出 */
+function auxMenu(tree: Tree, mainId: string): MenuItem[] {
+  const build = (parent: string | null): MenuItem[] =>
+    childEntries(tree, parent).map((e) => {
+      if (e.kind === 'session') return { label: e.item.title, onClick: () => openAux(mainId, e.item.id) }
+      const sub = build(e.item.id)
+      return { label: e.item.name, children: sub.length ? sub : [{ label: '（没有会话）', disabled: true }] }
+    })
+  return [{ label: '本会话', onClick: () => openAux(mainId, mainId) }, { separator: true }, ...build(null)]
+}
+
+const clampRatio = (r: number): number => Math.min(AUX_RATIO.max, Math.max(AUX_RATIO.min, r))
 
 export default function ChatView({ sessionId }: { sessionId: string }): React.JSX.Element {
   const session = useApp((s) => s.sessions[sessionId])
@@ -16,6 +51,9 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const temporary = useApp((s) => !!s.tree.sessions.find((m) => m.id === sessionId)?.temporary)
   const tocWidth = useApp((s) => s.settings.ui.tocWidth)
   const [renaming, setRenaming] = useState(false)
+  /** 拖动分界线过程中的比例（松开后才保存） */
+  const [dragRatio, setDragRatio] = useState<number | null>(null)
+  const splitRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -112,92 +150,145 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const turns = session.turns
   const anyExpanded = turns.some((t) => expanded?.[t.id])
   const showToc = !session.hideToc
+  const aux = session.aux?.open && session.aux.sessionId ? session.aux : null
+  const ratio = dragRatio ?? clampRatio(Number(aux?.ratio) || AUX_RATIO.default)
+
+  /** 拖动主会话区与辅助窗口的分界线（双击恢复默认比例） */
+  const startDrag = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    const box = splitRef.current?.getBoundingClientRect()
+    if (!box) return
+    document.body.classList.add('resizing')
+    let last = ratio
+    const move = (ev: MouseEvent): void => {
+      last = clampRatio((ev.clientX - box.left) / box.width)
+      setDragRatio(last)
+    }
+    const up = (): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      document.body.classList.remove('resizing')
+      setAuxRatio(sessionId, last)
+      setDragRatio(null)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
 
   return (
-    <div className="chat" ref={rootRef} style={{ '--toc-w': `${tocWidth}px` } as React.CSSProperties}>
-      <div className="chat-toolbar">
-        {/* 左右两组等宽，会话名居中 */}
-        <div className="chat-toolbar-side">
-          {turns.length > 0 && (
-            <button
-              className="mini-btn"
-              onClick={() => setSessionToc(sessionId, !showToc)}
-              title={showToc ? '隐藏展开的对话左侧的目录（仅本会话）' : '在展开的对话左侧显示目录（仅本会话）'}
-            >
-              <TableOfContents size="1em" />
-              <span>{showToc ? '隐藏目录' : '显示目录'}</span>
-            </button>
-          )}
-        </div>
-        <div className={`chat-toolbar-center${renaming ? ' renaming' : ''}`}>
-          {renaming ? (
-            <RenameInput
-              className="rename-input chat-rename"
-              initial={title}
-              onDone={(v) => {
-                setRenaming(false)
-                if (v !== null) renameSession(sessionId, v)
-              }}
-            />
-          ) : (
-            <>
-              <span className="chat-title" title={title}>
-                {title}
-              </span>
-              <button className="icon-btn chat-rename-btn" title="重命名会话" onClick={() => setRenaming(true)}>
-                <Pencil size="0.9em" />
+    <div className="chat-split" ref={splitRef}>
+      <div
+        className="chat"
+        ref={rootRef}
+        style={{ '--toc-w': `${tocWidth}px`, ...(aux ? { flex: `${ratio} 1 0` } : {}) } as React.CSSProperties}
+      >
+        <div className="chat-toolbar">
+          {/* 左右两组等宽，会话名居中 */}
+          <div className="chat-toolbar-side">
+            {turns.length > 0 && (
+              <button
+                className="mini-btn"
+                onClick={() => setSessionToc(sessionId, !showToc)}
+                title={showToc ? '隐藏展开的对话左侧的目录（仅本会话）' : '在展开的对话左侧显示目录（仅本会话）'}
+              >
+                <TableOfContents size="1em" />
+                <span>{showToc ? '隐藏目录' : '显示目录'}</span>
               </button>
-            </>
-          )}
-        </div>
-        <div className="chat-toolbar-side right">
-          {turns.length > 0 && <span className="chat-count">共 {turns.length} 轮对话</span>}
-          {turns.length > 0 && (
+            )}
             <button
               className="mini-btn"
-              onClick={() => setAllTurns(sessionId, !anyExpanded)}
-              title={anyExpanded ? '全部收起' : '全部展开'}
+              title={aux ? '关闭右侧的辅助窗口' : '在右侧分屏打开一个会话，与本会话对照浏览'}
+              onClick={(e) => {
+                if (aux) return closeAux(sessionId)
+                const r = e.currentTarget.getBoundingClientRect()
+                useUi.getState().openMenu(r.left, r.bottom + 4, auxMenu(useApp.getState().tree, sessionId))
+              }}
             >
-              {anyExpanded ? <ChevronsDownUp size="1em" /> : <ChevronsUpDown size="1em" />}
-              <span>{anyExpanded ? '全部收起' : '全部展开'}</span>
+              <Columns2 size="1em" />
+              <span>{aux ? '关闭辅助窗口' : '打开辅助窗口'}</span>
             </button>
-          )}
-          {temporary && (
-            <button
-              className="mini-btn"
-              onClick={() => makeSessionPermanent(sessionId)}
-              title="转为正式会话：关闭标签页时不再送入回收站"
-            >
-              <MessageSquarePlus size="1em" />
-              <span>转为正式会话</span>
-            </button>
-          )}
-        </div>
-      </div>
-      <div className="chat-scroll" ref={scrollRef}>
-        <div className="chat-inner" ref={innerRef}>
-          {turns.length === 0 ? (
-            <div className="chat-empty">
-              <Sparkles size="2rem" />
-              <div>有什么可以帮你的？</div>
-              <div className="chat-empty-sub">当前模型：{session.params.model}</div>
-            </div>
-          ) : (
-            turns.map((t, i) => (
-              <TurnItem
-                key={t.id}
-                sessionId={sessionId}
-                turn={t}
-                expanded={!!expanded?.[t.id]}
-                isLast={i === turns.length - 1}
-                busy={busy}
-                showToc={showToc}
+          </div>
+          <div className={`chat-toolbar-center${renaming ? ' renaming' : ''}`}>
+            {renaming ? (
+              <RenameInput
+                className="rename-input chat-rename"
+                initial={title}
+                onDone={(v) => {
+                  setRenaming(false)
+                  if (v !== null) renameSession(sessionId, v)
+                }}
               />
-            ))
-          )}
+            ) : (
+              <>
+                <span className="chat-title" title={title}>
+                  {title}
+                </span>
+                <button className="icon-btn chat-rename-btn" title="重命名会话" onClick={() => setRenaming(true)}>
+                  <Pencil size="0.9em" />
+                </button>
+              </>
+            )}
+          </div>
+          <div className="chat-toolbar-side right">
+            {turns.length > 0 && <span className="chat-count">共 {turns.length} 轮对话</span>}
+            {turns.length > 0 && (
+              <button
+                className="mini-btn"
+                onClick={() => setAllTurns(sessionId, !anyExpanded)}
+                title={anyExpanded ? '全部收起' : '全部展开'}
+              >
+                {anyExpanded ? <ChevronsDownUp size="1em" /> : <ChevronsUpDown size="1em" />}
+                <span>{anyExpanded ? '全部收起' : '全部展开'}</span>
+              </button>
+            )}
+            {temporary && (
+              <button
+                className="mini-btn"
+                onClick={() => makeSessionPermanent(sessionId)}
+                title="转为正式会话：关闭标签页时不再送入回收站"
+              >
+                <MessageSquarePlus size="1em" />
+                <span>转为正式会话</span>
+              </button>
+            )}
+          </div>
         </div>
+        <div className="chat-scroll" ref={scrollRef}>
+          <div className="chat-inner" ref={innerRef}>
+            {turns.length === 0 ? (
+              <div className="chat-empty">
+                <Sparkles size="2rem" />
+                <div>有什么可以帮你的？</div>
+                <div className="chat-empty-sub">当前模型：{session.params.model}</div>
+              </div>
+            ) : (
+              turns.map((t, i) => (
+                <TurnItem
+                  key={t.id}
+                  sessionId={sessionId}
+                  turn={t}
+                  expanded={!!expanded?.[t.id]}
+                  isLast={i === turns.length - 1}
+                  busy={busy}
+                  showToc={showToc}
+                />
+              ))
+            )}
+          </div>
+        </div>
+        <Composer sessionId={sessionId} params={session.params} busy={busy} />
       </div>
-      <Composer sessionId={sessionId} params={session.params} busy={busy} />
+      {aux && (
+        <>
+          <div
+            className="resizer aux-resizer"
+            title="拖动调整左右占比，双击恢复默认"
+            onMouseDown={startDrag}
+            onDoubleClick={() => setAuxRatio(sessionId, AUX_RATIO.default)}
+          />
+          <AuxPane mainId={sessionId} auxId={aux.sessionId} style={{ flex: `${1 - ratio} 1 0` }} />
+        </>
+      )}
     </div>
   )
 }

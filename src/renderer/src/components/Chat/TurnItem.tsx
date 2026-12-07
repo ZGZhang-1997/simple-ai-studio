@@ -12,7 +12,7 @@ import {
   Trash2
 } from 'lucide-react'
 import type { Turn } from '@shared/types'
-import { deleteTurn, regenerate, setTurnExcluded, toggleTurn } from '../../store/appStore'
+import { deleteTurn, regenerate, setTurnExcluded, toggleAuxTurn, toggleTurn } from '../../store/appStore'
 import { alertDialog, confirmDialog } from '../../store/uiStore'
 import FileChip from './FileChip'
 import Markdown from './Markdown'
@@ -28,13 +28,16 @@ interface Props {
   busy: boolean
   /** 在回复左侧显示目录 */
   showToc: boolean
+  /** 显示在辅助窗口中（只读）时为主会话的 ID：展开状态与主会话区分开，不显示修改这一轮的按钮 */
+  auxOf?: string
 }
 
 const fmtTime = (t: number): string =>
   new Date(t).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Props): React.JSX.Element {
+function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc, auxOf }: Props): React.JSX.Element {
   const { user, model } = turn
+  const toggle = (): void => (auxOf ? toggleAuxTurn(auxOf, turn.id) : toggleTurn(sessionId, turn.id))
   const bodyRef = useRef<HTMLDivElement>(null)
   const streaming = model.status === 'streaming'
   const excluded = !!turn.excluded
@@ -49,7 +52,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Prop
       <div
         className={`turn collapsed${excluded ? ' excluded' : ''}`}
         data-turn={turn.id}
-        onClick={() => toggleTurn(sessionId, turn.id)}
+        onClick={toggle}
         title="点击展开"
       >
         {tag}
@@ -88,7 +91,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Prop
         <div className="msg user-msg">
           <div className="user-head">
             <div className="user-text">{user.text}</div>
-            <button className="mini-btn" title="收起" onClick={() => toggleTurn(sessionId, turn.id)}>
+            <button className="mini-btn" title="收起" onClick={toggle}>
               <ChevronUp size="1em" />
               <span>收起</span>
             </button>
@@ -114,13 +117,13 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Prop
             <span className="msg-time">{fmtTime(user.createdAt)}</span>
             {tag}
             <div className="spacer" />
-            {isLast && !busy && (
+            {!auxOf && isLast && !busy && (
               <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
                 <RotateCcw size="1em" />
                 <span>重新生成</span>
               </button>
             )}
-            {!streaming && (
+            {!auxOf && !streaming && (
               <button
                 className="mini-btn"
                 title={
@@ -132,7 +135,7 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Prop
                 <span>{excluded ? '恢复作为上下文' : '不作为上下文传入'}</span>
               </button>
             )}
-            {!streaming && (
+            {!auxOf && !streaming && (
               <button
                 className="mini-btn"
                 title="删除本轮"

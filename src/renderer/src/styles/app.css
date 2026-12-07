@@ -653,6 +653,33 @@ input[type='radio'] {
 }
 
 /* ================= 对话 ================= */
+/* 主会话区与右侧的辅助窗口左右分屏（占比由 ChatView 按会话设置） */
+.chat-split {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.aux-pane {
+  border-left: 1px solid var(--border);
+}
+/* 辅助窗口的会话名不可编辑，没有右侧的笔形按钮 */
+.aux-pane .chat-toolbar-center {
+  padding: 0;
+}
+.aux-close {
+  width: 1.6rem;
+  height: 1.6rem;
+  color: var(--text-3);
+}
+.aux-empty {
+  margin-top: 18vh;
+  text-align: center;
+  color: var(--text-3);
+}
+/* 分界线：拖动条盖在辅助窗口的左边线上 */
+.aux-resizer {
+  position: relative;
+}
 .chat {
   position: relative;
   flex: 1;
