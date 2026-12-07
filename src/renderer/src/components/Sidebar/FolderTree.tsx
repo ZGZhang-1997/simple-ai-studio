@@ -21,7 +21,6 @@ import {
   moveSession,
   openPreview,
   openTab,
-  openWithAux,
   placeEntry,
   entryKey,
   renameFolder,
@@ -33,7 +32,6 @@ import {
   type TreeEntry
 } from '../../store/appStore'
 import { useUi, type MenuItem } from '../../store/uiStore'
-import { auxMenuItem } from '../common/auxMenu'
 import RenameInput from '../common/RenameInput'
 
 type DragItem = { kind: 'session' | 'folder'; id: string }
@@ -179,7 +177,6 @@ function SessionNode({
     e.stopPropagation()
     openMenu(e.clientX, e.clientY, [
       { label: '打开', onClick: () => void openTab(meta.id) },
-      auxMenuItem(tree, meta.id, (auxId) => void openWithAux(meta.id, auxId)),
       { label: '重命名', onClick: () => setRenaming(meta.id) },
       ...(meta.temporary ? [{ label: '转为正式会话', onClick: () => makeSessionPermanent(meta.id) }] : []),
       moveToMenu(

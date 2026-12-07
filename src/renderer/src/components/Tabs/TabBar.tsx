@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, MessageSquare, MessageSquareDashed, Plus, X } from 'lucide-react'
-import { activateTab, closeTabs, createSession, moveTab, openWithAux, pinTab, useApp } from '../../store/appStore'
+import { activateTab, closeTabs, createSession, moveTab, pinTab, useApp } from '../../store/appStore'
 import { useUi } from '../../store/uiStore'
-import { auxMenuItem } from '../common/auxMenu'
 
 let dragTab: string | null = null
 
@@ -60,10 +59,7 @@ function Tab({ id }: { id: string }): React.JSX.Element {
       }}
       onContextMenu={(e) => {
         e.preventDefault()
-        useUi.getState().openMenu(e.clientX, e.clientY, [
-          { label: '关闭', onClick: () => void closeTabs([id]) },
-          auxMenuItem(useApp.getState().tree, id, (auxId) => void openWithAux(id, auxId))
-        ])
+        useUi.getState().openMenu(e.clientX, e.clientY, [{ label: '关闭', onClick: () => void closeTabs([id]) }])
       }}
     >
       {streaming ? <LoaderCircle className="tab-icon spin" size="0.95em" /> : <Icon className="tab-icon" size="0.95em" />}
