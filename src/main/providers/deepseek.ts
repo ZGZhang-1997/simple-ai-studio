@@ -36,6 +36,9 @@ interface CacheEntry {
 const verified = new Map<string, number>()
 const gone = new Set<string>()
 
+/** 文件不存在（已过期或已删除）时接口返回的错误 */
+const FILE_MISSING_RE = /does not exist|not found|expired/i
+
 /** 需上传到文件接口的文件（图片以内嵌数据发送，不上传） */
 const needsUpload = (att: Attachment): boolean => fileSupported('deepseek', att) && att.kind !== 'image'
 
@@ -72,7 +75,8 @@ async function isExpired(provider: ProviderConfig, entry: CacheEntry): Promise<b
       headers: { Authorization: headers(provider).Authorization },
       signal: AbortSignal.timeout(8000)
     })
-    if (res.status === 404 || res.status === 410) {
+    // 已删除或已过期的文件返回 400「file_id does not exist ...」
+    if (res.status === 404 || res.status === 410 || (res.status === 400 && FILE_MISSING_RE.test(await readError(res)))) {
       gone.add(entry.id)
       return true
     }
@@ -128,7 +132,17 @@ async function uploadFile(req: ChatRequest, att: Attachment, data: Buffer, signa
   if (!res.ok) throw new Error(`上传文件「${att.name}」失败：${await readError(res)}`)
   const j = (await res.json()) as { id?: string; expires_at?: number | null }
   if (!j.id) throw new Error(`上传文件「${att.name}」失败：没有返回文件 ID`)
-  if (old) gone.delete(old.id)
+  if (old) {
+    // 服务器上的旧副本（多半已过期）不再使用，顺手删除；失败不影响发送
+    gone.delete(old.id)
+    verified.delete(old.id)
+    void net
+      .fetch(`${apiBase(provider)}/files/${encodeURIComponent(old.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: headers(provider).Authorization }
+      })
+      .catch(() => undefined)
+  }
   verified.set(j.id, Date.now())
   // 重新读取，避免覆盖同时写入的其他记录
   const latest = await readCache(req.sessionId)
@@ -241,7 +255,16 @@ export const deepseekProvider: ChatProvider = {
       body: JSON.stringify(await buildBody(req, signal)),
       signal
     })
-    if (!res.ok || !res.body) throw new Error(await readError(res))
+    if (!res.ok || !res.body) {
+      const msg = await readError(res)
+      // 发送前的检查之后文件才失效：记下这些文件，重新生成时按过期处理并提示重传
+      const missing = /file_ids? do(?:es)? not exist/i.test(msg) ? (msg.match(/file-[\w-]+/g) ?? []) : []
+      if (missing.length) {
+        for (const id of missing) gone.add(id)
+        throw new Error('对话中的文件在 DeepSeek 服务器上已不存在（已过期或被删除）。点「重新生成」可按提示重传。')
+      }
+      throw new Error(msg)
+    }
 
     let usage: Usage | undefined
     let finishReason: string | undefined
