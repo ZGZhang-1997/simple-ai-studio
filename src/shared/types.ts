@@ -163,8 +163,17 @@ export interface AuxState {
   open: boolean
   /** 辅助窗口中的会话（可以是主会话自己） */
   sessionId: string
-  /** 主会话区所占的宽度比例 */
+  /** 分屏时主会话区所占的宽度比例 */
   ratio: number
+  /** 小窗的位置和大小（相对会话区左上角，像素）；没有时为分屏 */
+  float?: AuxRect | null
+}
+
+export interface AuxRect {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 // ---------- 设置 ----------

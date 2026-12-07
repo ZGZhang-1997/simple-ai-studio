@@ -655,6 +655,7 @@ input[type='radio'] {
 /* ================= 对话 ================= */
 /* 主会话区与右侧的辅助窗口左右分屏（占比由 ChatView 按会话设置） */
 .chat-split {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -679,6 +680,109 @@ input[type='radio'] {
 /* 分界线：拖动条盖在辅助窗口的左边线上 */
 .aux-resizer {
   position: relative;
+}
+/* 拖动辅助窗口的名字条：分屏时拖出变为小窗，小窗时移动位置 */
+.aux-pane > .chat-toolbar {
+  cursor: move;
+}
+.aux-pane > .chat-toolbar button {
+  cursor: pointer;
+}
+/* 小窗：浮在会话区上，可拖动四边和四角调整大小（拖动条向窗外多伸出一点，便于抓住） */
+.aux-pane.floating {
+  position: absolute;
+  z-index: 20;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-box);
+  background: var(--bg);
+  box-shadow:
+    0 0.75rem 2rem rgba(0, 0, 0, 0.18),
+    0 0.15rem 0.5rem rgba(0, 0, 0, 0.08);
+}
+/* 窗口本身不裁剪（否则圆角处的拖动条点不到），名字条和内容区各自做圆角 */
+.aux-pane.floating > .chat-toolbar {
+  border-radius: var(--radius-box) var(--radius-box) 0 0;
+}
+.aux-pane.floating > .chat-scroll {
+  border-radius: 0 0 var(--radius-box) var(--radius-box);
+}
+/* 拖到右边界、松开即回到分屏 */
+.aux-pane.floating.docking {
+  opacity: 0.55;
+}
+.aux-dock-hint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 19;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 2px dashed var(--accent);
+  pointer-events: none;
+}
+.aux-handle {
+  position: absolute;
+  z-index: 6;
+}
+.aux-handle.n,
+.aux-handle.s {
+  left: 0.6rem;
+  right: 0.6rem;
+  height: 8px;
+  cursor: ns-resize;
+}
+.aux-handle.n {
+  top: -4px;
+}
+.aux-handle.s {
+  bottom: -4px;
+}
+.aux-handle.e,
+.aux-handle.w {
+  top: 0.6rem;
+  bottom: 0.6rem;
+  width: 8px;
+  cursor: ew-resize;
+}
+.aux-handle.e {
+  right: -4px;
+}
+.aux-handle.w {
+  left: -4px;
+}
+.aux-handle.ne,
+.aux-handle.nw,
+.aux-handle.se,
+.aux-handle.sw {
+  width: calc(0.6rem + 4px);
+  height: calc(0.6rem + 4px);
+}
+.aux-handle.ne {
+  top: -4px;
+  right: -4px;
+  cursor: nesw-resize;
+}
+.aux-handle.nw {
+  top: -4px;
+  left: -4px;
+  cursor: nwse-resize;
+}
+.aux-handle.se {
+  bottom: -4px;
+  right: -4px;
+  cursor: nwse-resize;
+}
+.aux-handle.sw {
+  bottom: -4px;
+  left: -4px;
+  cursor: nesw-resize;
+}
+/* 拖动或调整小窗时：鼠标样式固定（由 body 的 cursor 决定），文字不被选中 */
+body.dragging {
+  user-select: none;
+}
+body.dragging * {
+  cursor: inherit !important;
 }
 .chat {
   position: relative;

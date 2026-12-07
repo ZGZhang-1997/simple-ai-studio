@@ -16,6 +16,7 @@ import {
   type Attachment,
   type ChatEvent,
   type ChatHistoryItem,
+  type AuxRect,
   type ChatParams,
   type ExpiredFile,
   type Folder,
@@ -339,6 +340,14 @@ function releaseTab(id: string): void {
   let activeTab = ui.activeTab
   if (activeTab === id) activeTab = openTabs[Math.min(idx, openTabs.length - 1)] ?? null
   updateUi({ openTabs, activeTab })
+  // 关闭后再打开的会话不打开辅助窗口（恢复默认状态）
+  if (get().sessions[id]?.aux) {
+    updateSession(id, (s) => {
+      const { aux: _a, ...rest } = s
+      return rest
+    })
+    saveSessionSoon(id)
+  }
   // 未在生成中的会话从内存中释放（生成中的保留到完成后写盘；辅助窗口中正在显示的也保留）
   if (!get().streams[id] && visibleAux() !== id) dropFromMemory(id)
 }
@@ -887,7 +896,10 @@ useApp.subscribe(() => {
 
 /** 在主会话的辅助窗口中打开某个会话（可以是主会话自己） */
 export function openAux(mainId: string, auxId: string): void {
-  updateSession(mainId, (s) => ({ ...s, aux: { open: true, sessionId: auxId, ratio: s.aux?.ratio ?? AUX_RATIO.default } }))
+  updateSession(mainId, (s) => ({
+    ...s,
+    aux: { ...s.aux, open: true, sessionId: auxId, ratio: s.aux?.ratio ?? AUX_RATIO.default }
+  }))
   set((st) => ({ auxExpanded: { ...st.auxExpanded, [mainId]: {} } }))
   saveSessionSoon(mainId)
 }
@@ -901,6 +913,13 @@ export function closeAux(mainId: string): void {
 export function setAuxRatio(mainId: string, ratio: number): void {
   const r = Math.round(Math.min(AUX_RATIO.max, Math.max(AUX_RATIO.min, ratio)) * 1000) / 1000
   updateSession(mainId, (s) => (s.aux ? { ...s, aux: { ...s.aux, ratio: r } } : s))
+  saveSessionSoon(mainId)
+}
+
+/** 辅助窗口变为小窗（给出位置和大小）或回到分屏（null） */
+export function setAuxFloat(mainId: string, rect: AuxRect | null): void {
+  const r = rect && { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) }
+  updateSession(mainId, (s) => (s.aux ? { ...s, aux: { ...s.aux, float: r } } : s))
   saveSessionSoon(mainId)
 }
 

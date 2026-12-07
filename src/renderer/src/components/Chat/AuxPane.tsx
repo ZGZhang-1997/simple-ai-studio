@@ -6,18 +6,33 @@ import TurnItem from './TurnItem'
 /** 距底部小于该距离视为停在底部，显示的会话生成新内容时跟随 */
 const STICK_GAP = 60
 
+/** 小窗四边和四角的拖动条 */
+export type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+const DIRS: ResizeDir[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+
 /**
  * 辅助窗口：在主会话右侧分屏显示一个会话，只读，用于对照浏览。
  * 内容随该会话的修改同步更新；会话被删除（或移入回收站）后留空。
+ * 拖动名字条可在分屏与小窗之间切换、移动小窗（由 ChatView 处理）。
  */
 export default function AuxPane({
   mainId,
   auxId,
-  style
+  style,
+  floating,
+  docking,
+  onTitleDown,
+  onResizeDown
 }: {
   mainId: string
   auxId: string
   style?: React.CSSProperties
+  /** 小窗形态 */
+  floating?: boolean
+  /** 正拖到会话区右边界，松开即回到分屏 */
+  docking?: boolean
+  onTitleDown?: (e: React.MouseEvent) => void
+  onResizeDown?: (dir: ResizeDir, e: React.MouseEvent) => void
 }): React.JSX.Element {
   const meta = useApp((s) => s.tree.sessions.find((m) => m.id === auxId))
   const loaded = useApp((s) => s.sessions[auxId])
@@ -70,8 +85,12 @@ export default function AuxPane({
   }, [])
 
   return (
-    <div className="chat aux-pane" style={style}>
-      <div className="chat-toolbar">
+    <div className={`chat aux-pane${floating ? ' floating' : ''}${docking ? ' docking' : ''}`} style={style}>
+      <div
+        className="chat-toolbar"
+        onMouseDown={onTitleDown}
+        title={floating ? '拖动名字条移动小窗；拖到会话区右边界恢复分屏' : '拖动名字条变为小窗'}
+      >
         <div className="chat-toolbar-side" />
         <div className="chat-toolbar-center">
           <span className="chat-title" title={meta?.title}>
@@ -111,6 +130,8 @@ export default function AuxPane({
           ))}
         </div>
       </div>
+      {floating &&
+        DIRS.map((d) => <div key={d} className={`aux-handle ${d}`} onMouseDown={(e) => onResizeDown?.(d, e)} />)}
     </div>
   )
 }
