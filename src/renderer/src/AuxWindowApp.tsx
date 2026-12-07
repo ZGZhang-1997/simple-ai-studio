@@ -6,6 +6,7 @@ import AuxPane from './components/Chat/AuxPane'
 import Dialog from './components/common/Dialog'
 import ContextMenu from './components/common/ContextMenu'
 import Toast from './components/common/Toast'
+import TooltipLayer from './components/common/Tooltip'
 
 /** 把主窗口推送的内容放进本窗口的 store，供 AuxPane 显示 */
 function apply(d: AuxWindowData): void {
@@ -46,6 +47,7 @@ export default function AuxWindowApp(): React.JSX.Element {
       <ContextMenu />
       <Dialog />
       <Toast />
+      <TooltipLayer />
     </>
   )
 }

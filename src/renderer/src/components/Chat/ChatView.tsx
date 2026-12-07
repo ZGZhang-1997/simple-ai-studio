@@ -290,11 +290,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
                 <button
                   className="icon-btn chat-name-ai-btn"
                   title={
-                    naming
-                      ? '正在用大模型生成会话名…'
-                      : hasQuestion
-                        ? '用大模型生成会话名（模型和提示词在 设置 → 会话 中设置）'
-                        : '还没有提问，无法生成会话名'
+                    naming ? '正在自动生成会话名…' : hasQuestion ? '自动生成会话名' : '还没有提问，无法自动生成会话名'
                   }
                   disabled={naming || !hasQuestion}
                   onClick={() => void suggestTitle(sessionId)}

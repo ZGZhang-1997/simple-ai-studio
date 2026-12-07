@@ -579,11 +579,11 @@ export async function suggestTitle(sessionId: string): Promise<void> {
   set((st) => ({ naming: { ...st.naming, [sessionId]: true } }))
   try {
     const title = await requestTitle(sessionId)
-    const ok = await confirmDialog('生成会话名', `是否采用该会话名：${title}`, { okText: '是', cancelText: '否' })
+    const ok = await confirmDialog('', `是否采用该会话名：${title}`, { okText: '是', cancelText: '否' })
     // 等待期间会话被删除的不再改名
     if (ok && get().tree.sessions.some((m) => m.id === sessionId)) renameSession(sessionId, title)
   } catch (e) {
-    await alertDialog('生成会话名失败', (e as Error).message)
+    await alertDialog('', `自动生成会话名失败：${(e as Error).message}`)
   } finally {
     set((st) => {
       const naming = { ...st.naming }

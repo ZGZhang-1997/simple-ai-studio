@@ -32,8 +32,8 @@ export default function Dialog(): React.JSX.Element | null {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) ok()
         }}
       >
-        <div className="dialog-title">{dialog.title}</div>
-        {dialog.message && <div className="dialog-msg">{dialog.message}</div>}
+        {dialog.title && <div className="dialog-title">{dialog.title}</div>}
+        {dialog.message && <div className={`dialog-msg${dialog.title ? '' : ' solo'}`}>{dialog.message}</div>}
         {dialog.kind === 'prompt' && (
           <input ref={inputRef} className="input" value={value} onChange={(e) => setValue(e.target.value)} />
         )}

@@ -57,7 +57,7 @@ export default function Sidebar(): React.JSX.Element {
         <button
           className="new-chat-btn"
           onClick={() => void createSession(UNCATEGORIZED_ID, true)}
-          title="新建临时会话：关闭时对话送入回收站"
+          title="新建临时会话"
         >
           <MessageSquareDashed size="1.15em" />
           <span>新建临时会话</span>
@@ -108,7 +108,7 @@ export function SidebarRail(): React.JSX.Element {
         </button>
         <button
           className="icon-btn rail-btn"
-          title="新建临时会话：关闭时对话送入回收站"
+          title="新建临时会话"
           onClick={() => void createSession(UNCATEGORIZED_ID, true)}
         >
           <MessageSquareDashed size="1.15em" />

@@ -1715,6 +1715,29 @@ body.resizing .toc-resizer.active {
   font-size: 0.92rem;
   white-space: pre-wrap;
 }
+/* 没有标题时，正文即主要内容 */
+.dialog-msg.solo {
+  color: var(--text);
+  font-size: 0.98rem;
+  overflow-wrap: anywhere;
+}
+/* 页面自己显示的悬停提示（代替系统提示） */
+.tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 22rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -2074,6 +2097,15 @@ body.resizing .toc-resizer.active {
 }
 .prompt-list .btn {
   margin-bottom: 0.4rem;
+  flex-shrink: 0;
+}
+/* 最多显示 12 个提示词，更多时在列表内滚动 */
+.prompt-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-height: calc(12 * 2.1rem + 11 * 0.2rem);
+  overflow-y: auto;
 }
 .prompt-item {
   display: flex;

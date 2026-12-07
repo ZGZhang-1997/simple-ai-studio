@@ -10,6 +10,7 @@ import SettingsModal from './components/Settings/SettingsModal'
 import ContextMenu from './components/common/ContextMenu'
 import Dialog from './components/common/Dialog'
 import Toast from './components/common/Toast'
+import TooltipLayer from './components/common/Tooltip'
 
 /** 应用主题和字号；小窗（native = false）不改标题栏和系统主题，由主窗口负责 */
 export function useAppearance(native = true): void {
@@ -111,6 +112,7 @@ export default function App(): React.JSX.Element {
       <ContextMenu />
       <Dialog />
       <Toast />
+      <TooltipLayer />
     </div>
   )
 }
