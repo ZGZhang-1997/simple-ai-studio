@@ -1,7 +1,7 @@
 {
   "name": "simple-ai-studio",
   "productName": "Simple AI Studio",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "简洁、轻量的大模型聊天桌面程序",
   "main": "./out/main/index.js",
   "author": "Simple AI Studio",

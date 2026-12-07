@@ -195,10 +195,12 @@ export default function Composer({
           <div className="spacer" />
           {busy ? (
             <button className="send-btn stop" title="停止生成" onClick={() => stopGeneration(sessionId)}>
-              <Square size="0.9em" fill="currentColor" />
+              <Square size="0.8em" fill="currentColor" />
+              <span>停止</span>
             </button>
           ) : (
             <button className="send-btn" title="发送 (Ctrl+Enter)" disabled={!text.trim()} onClick={send}>
+              <span>Ctrl+Enter</span>
               <ArrowUp size="1.1em" />
             </button>
           )}
