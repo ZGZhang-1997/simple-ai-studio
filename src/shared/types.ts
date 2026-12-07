@@ -99,6 +99,22 @@ export interface Attachment {
   mimeType: string
   size: number
   kind: AttachmentKind
+  /** 原文件的路径（重传时检查原文件是否被修改或删除）；1.6.0 之前发送的文件没有 */
+  source?: string
+  /** 发送时内容的 SHA-256 */
+  sha256?: string
+}
+
+/**
+ * 在厂商服务器上已过期、需要重传的文件，及其本地状态：
+ *  - stored：发送时保存的副本是否还在
+ *  - source：原文件与发送时相比 same 未变、modified 已修改、deleted 已删除、unknown 无从比较
+ */
+export interface ExpiredFile {
+  id: string
+  name: string
+  stored: boolean
+  source: 'same' | 'modified' | 'deleted' | 'unknown'
 }
 
 /** 已选择、尚未发送的文件 */
@@ -296,6 +312,10 @@ export interface Api {
   openPickedFile(path: string): Promise<void>
   /** 用系统默认程序打开已发送的文件 */
   openFile(sessionId: string, id: string, name: string): Promise<void>
+  /** 检查之前发送的文件在厂商服务器上的副本是否已过期，返回需要重传的文件 */
+  checkRemoteFiles(sessionId: string, provider: ProviderConfig, files: Attachment[]): Promise<ExpiredFile[]>
+  /** 用原文件当前的内容替换保存的副本，返回更新后的文件信息 */
+  updateFromSource(sessionId: string, file: Attachment): Promise<Attachment>
   /** 窗口关闭前调用：渲染进程在回调中保存所有未写盘的数据 */
   onFlushRequest(cb: () => Promise<void>): void
 }

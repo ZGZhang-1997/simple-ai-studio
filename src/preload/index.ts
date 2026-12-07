@@ -33,6 +33,8 @@ const api: Api = {
   deleteFiles: (sessionId, ids) => ipcRenderer.invoke('files:delete', sessionId, ids),
   openPickedFile: (path) => ipcRenderer.invoke('files:openPicked', path),
   openFile: (sessionId, id, name) => ipcRenderer.invoke('files:open', sessionId, id, name),
+  checkRemoteFiles: (sessionId, provider, list) => ipcRenderer.invoke('files:checkRemote', sessionId, provider, list),
+  updateFromSource: (sessionId, file) => ipcRenderer.invoke('files:updateFromSource', sessionId, file),
   onFlushRequest: (cb) => {
     ipcRenderer.on('app:flush', async () => {
       try {

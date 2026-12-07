@@ -1,14 +1,13 @@
-import { fileSupported, textFileBlock } from '@shared/attachments'
+import { fileSupported } from '@shared/attachments'
 import type { Attachment, ChatHistoryItem } from '@shared/types'
 import { readAttachment } from '../files'
 
-/** 一条提问的内容片段：文字，或按各厂商格式另行发送的文件（图片、PDF 等） */
+/** 一条提问的内容片段：文字，或按各厂商格式发送的文件 */
 export type Segment = { type: 'text'; text: string } | { type: 'file'; att: Attachment; data: Buffer }
 
 /**
  * 按文件的顺序（与发送框中从左到右的顺序一致）排列提问内容，提问文字放在最后：
- *  - 文本文件：文件名 + 内容；
- *  - 图片、PDF 等：先是一句「文件「名称」：」，紧接着是文件本身，模型据此对应文件名；
+ *  - 每个文件：先是一句「文件「名称」：」，紧接着是文件本身，模型据此对应文件名；
  *  - 当前模型不支持或已丢失的文件：一句说明。
  * 相邻的文字合并为一段。
  */
@@ -31,7 +30,6 @@ export async function prepareSegments(
     }
     const data = await readAttachment(sessionId, att.id)
     if (!data) addText(`[文件「${att.name}」已丢失，未发送]`)
-    else if (att.kind === 'text') addText(textFileBlock(att.name, data.toString('utf8')))
     else {
       addText(`文件「${att.name}」：`)
       out.push({ type: 'file', att, data })

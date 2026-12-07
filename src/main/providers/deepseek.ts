@@ -2,6 +2,7 @@ import { net } from 'electron'
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import { fileSupported } from '@shared/attachments'
 import { PROVIDERS } from '@shared/providers'
 import type { Attachment, ChatHistoryItem, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { sessionFilesDir } from '../files'
@@ -18,49 +19,129 @@ function headers(config: ProviderConfig): Record<string, string> {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey.trim()}` }
 }
 
-/**
- * PDF、Word、PowerPoint 需先上传到 DeepSeek 的文件接口，提问中引用返回的 file_id。
- * 上传过的文件记在会话文件夹的 .deepseek-files.json 中（按接口地址和 API Key 区分），之后的轮次不再重复上传。
- */
-async function uploadDocument(req: ChatRequest, att: Attachment, data: Buffer, signal: AbortSignal): Promise<string> {
-  const { provider } = req
-  const cachePath = join(sessionFilesDir(req.sessionId), '.deepseek-files.json')
+/** 上传到 DeepSeek 的文件保留 30 天（接口允许 1 小时到 30 天；不设置则永久保存在其服务器上） */
+const FILE_TTL_SECONDS = 30 * 24 * 3600
+/** 离过期不到这么久的文件视为已过期，避免发送途中过期 */
+const EXPIRY_MARGIN_MS = 10 * 60 * 1000
+/** 向服务器确认过仍存在的文件，这段时间内不再确认 */
+const VERIFY_TTL_MS = 10 * 60 * 1000
+
+/** 上传过的文件：文件 ID 及过期时间（毫秒；旧记录只有 ID，视为永久） */
+interface CacheEntry {
+  id: string
+  expiresAt?: number
+}
+
+/** 向服务器确认过的文件：仍存在（记确认时间）或已不存在（gone） */
+const verified = new Map<string, number>()
+const gone = new Set<string>()
+
+/** 需上传到文件接口的文件（图片以内嵌数据发送，不上传） */
+const needsUpload = (att: Attachment): boolean => fileSupported('deepseek', att) && att.kind !== 'image'
+
+function cachePath(sessionId: string): string {
+  return join(sessionFilesDir(sessionId), '.deepseek-files.json')
+}
+
+async function readCache(sessionId: string): Promise<Record<string, CacheEntry>> {
+  let raw: Record<string, string | CacheEntry> = {}
+  try {
+    raw = JSON.parse(await fs.readFile(cachePath(sessionId), 'utf8'))
+  } catch {
+    // 尚未上传过
+  }
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === 'string' ? { id: v } : v]))
+}
+
+/** 上传记录按接口地址和 API Key 区分 */
+function cacheKey(provider: ProviderConfig, att: Attachment): string {
   const account = createHash('sha256')
     .update(`${apiBase(provider)}\n${provider.apiKey.trim()}`)
     .digest('hex')
     .slice(0, 16)
-  const key = `${account}:${att.id}`
-  let cache: Record<string, string> = {}
+  return `${account}:${att.id}`
+}
+
+/** 上传的文件是否已过期或已不在服务器上（确认失败时按仍可用处理） */
+async function isExpired(provider: ProviderConfig, entry: CacheEntry): Promise<boolean> {
+  if (entry.expiresAt && entry.expiresAt - EXPIRY_MARGIN_MS <= Date.now()) return true
+  if (gone.has(entry.id)) return true
+  if (Date.now() - (verified.get(entry.id) ?? 0) < VERIFY_TTL_MS) return false
   try {
-    cache = JSON.parse(await fs.readFile(cachePath, 'utf8'))
+    const res = await net.fetch(`${apiBase(provider)}/files/${encodeURIComponent(entry.id)}`, {
+      headers: { Authorization: headers(provider).Authorization },
+      signal: AbortSignal.timeout(8000)
+    })
+    if (res.status === 404 || res.status === 410) {
+      gone.add(entry.id)
+      return true
+    }
+    if (!res.ok) return false
+    const j = (await res.json()) as { expires_at?: number | null }
+    if (j.expires_at && j.expires_at * 1000 - EXPIRY_MARGIN_MS <= Date.now()) return true
+    verified.set(entry.id, Date.now())
+    return false
   } catch {
-    // 尚未上传过
+    return false
   }
-  if (cache[key]) return cache[key]
+}
+
+/** 之前上传过、现已过期的文件（从未用当前账号上传过的不算，发送时直接上传） */
+export async function expiredDeepSeekFiles(
+  sessionId: string,
+  provider: ProviderConfig,
+  files: Attachment[]
+): Promise<Attachment[]> {
+  const cache = await readCache(sessionId)
+  const out: Attachment[] = []
+  await Promise.all(
+    files.filter(needsUpload).map(async (att) => {
+      const entry = cache[cacheKey(provider, att)]
+      if (entry && (await isExpired(provider, entry))) out.push(att)
+    })
+  )
+  return files.filter((f) => out.includes(f))
+}
+
+/**
+ * 文本文件和 PDF、Word、PowerPoint 需先上传到 DeepSeek 的文件接口，提问中引用返回的 file_id。
+ * 上传过的文件记在会话文件夹的 .deepseek-files.json 中，之后的轮次不再重复上传；已过期的重新上传。
+ */
+async function uploadFile(req: ChatRequest, att: Attachment, data: Buffer, signal: AbortSignal): Promise<string> {
+  const { provider } = req
+  const cache = await readCache(req.sessionId)
+  const key = cacheKey(provider, att)
+  const old = cache[key]
+  if (old && !(await isExpired(provider, old))) return old.id
   const form = new FormData()
-  // purpose 须在 file 之前
-  form.append('purpose', 'text_recognition')
+  // purpose 须在 file 之前：文本文件不需解析，文档只提取文字
+  form.append('purpose', att.kind === 'text' ? 'user_data' : 'text_recognition')
+  form.append('expires_after[anchor]', 'created_at')
+  form.append('expires_after[seconds]', String(FILE_TTL_SECONDS))
   form.append('file', new Blob([new Uint8Array(data)], { type: att.mimeType }), att.name)
-  const { Authorization } = headers(provider)
   const res = await net.fetch(`${apiBase(provider)}/files`, {
     method: 'POST',
-    headers: { Authorization },
+    headers: { Authorization: headers(provider).Authorization },
     body: form,
     signal
   })
   if (!res.ok) throw new Error(`上传文件「${att.name}」失败：${await readError(res)}`)
-  const j = (await res.json()) as { id?: string }
+  const j = (await res.json()) as { id?: string; expires_at?: number | null }
   if (!j.id) throw new Error(`上传文件「${att.name}」失败：没有返回文件 ID`)
-  cache[key] = j.id
-  await fs.writeFile(cachePath, JSON.stringify(cache, null, 2))
+  if (old) gone.delete(old.id)
+  verified.set(j.id, Date.now())
+  // 重新读取，避免覆盖同时写入的其他记录
+  const latest = await readCache(req.sessionId)
+  latest[key] = { id: j.id, expiresAt: j.expires_at ? j.expires_at * 1000 : Date.now() + FILE_TTL_SECONDS * 1000 }
+  await fs.writeFile(cachePath(req.sessionId), JSON.stringify(latest, null, 2))
   return j.id
 }
 
-/** 提问的内容：有图片或文档时为分段的数组，否则为文字 */
+/** 提问的内容：有文件时为分段的数组，否则为文字 */
 async function userContent(req: ChatRequest, h: ChatHistoryItem, signal: AbortSignal): Promise<unknown> {
   if (!h.files?.length) return h.text
   const segments = await prepareSegments(req.sessionId, 'deepseek', h)
-  // 只有文字（文本文件）时仍按文字发送
+  // 文件都不支持或已丢失时只有文字
   if (segments.every((s) => s.type === 'text')) return segments.map((s) => s.text).join('\n\n')
   const parts: unknown[] = []
   for (const s of segments) {
@@ -68,7 +149,7 @@ async function userContent(req: ChatRequest, h: ChatHistoryItem, signal: AbortSi
     else if (s.att.kind === 'image') {
       parts.push({ type: 'image_url', image_url: { url: `data:${s.att.mimeType};base64,${s.data.toString('base64')}` } })
     } else {
-      parts.push({ type: 'file', file_id: await uploadDocument(req, s.att, s.data, signal) })
+      parts.push({ type: 'file', file_id: await uploadFile(req, s.att, s.data, signal) })
     }
   }
   return parts

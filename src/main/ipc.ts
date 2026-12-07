@@ -4,6 +4,7 @@ import { dirname, extname, join } from 'node:path'
 import type { MainDiagramKind } from '@shared/diagrams'
 import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
 import type {
+  Attachment,
   ChatEvent,
   ChatRequest,
   NetworkTarget,
@@ -17,6 +18,7 @@ import type {
 import { testNetwork } from './network'
 import { createPreview, renderDiagram } from './render'
 import { getProvider } from './providers'
+import { expiredDeepSeekFiles } from './providers/deepseek'
 import * as files from './files'
 import * as storage from './storage'
 
@@ -141,6 +143,17 @@ export function registerIpc(): void {
   ipcMain.handle('files:delete', (_e, sessionId: string, ids: string[]) => files.deleteFiles(sessionId, ids))
   ipcMain.handle('files:openPicked', (_e, path: string) => files.openPicked(path))
   ipcMain.handle('files:open', (_e, sessionId: string, id: string, name: string) => files.openFile(sessionId, id, name))
+  // 目前只有 DeepSeek 的文件会过期（Gemini 每次以内嵌数据发送）
+  ipcMain.handle('files:checkRemote', async (_e, sessionId: string, provider: ProviderConfig, list: Attachment[]) => {
+    if (provider.id !== 'deepseek') return []
+    const expired = await expiredDeepSeekFiles(sessionId, provider, list)
+    return Promise.all(
+      expired.map(async (f) => ({ id: f.id, name: f.name, ...(await files.localState(sessionId, f)) }))
+    )
+  })
+  ipcMain.handle('files:updateFromSource', (_e, sessionId: string, file: Attachment) =>
+    files.updateFromSource(sessionId, file)
+  )
 
   ipcMain.handle('file:saveImage', async (e, name: string, variants: { ext: string; data: string }[]) => {
     const win = BrowserWindow.fromWebContents(e.sender)

@@ -16,6 +16,7 @@ import {
   type ChatEvent,
   type ChatHistoryItem,
   type ChatParams,
+  type ExpiredFile,
   type Folder,
   type PendingFile,
   type SessionData,
@@ -26,7 +27,7 @@ import {
   type Tree,
   type Turn
 } from '@shared/types'
-import { alertDialog, confirmDialog, showToast, useUi } from './uiStore'
+import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
 
@@ -850,24 +851,119 @@ export function deleteTurn(sessionId: string, turnId: string): void {
   }
 }
 
-/** 正在复制文件、尚未开始生成的会话（防止重复发送） */
+/** 作为上下文传入的轮次（end 之前；不作为上下文传入、没有完成回复的轮次除外） */
+function contextTurns(s: SessionData, end: number): Turn[] {
+  return s.turns
+    .slice(0, end)
+    .filter((t) => !t.excluded && (t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim())
+}
+
+const errText = (e: unknown): string =>
+  (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
+/** 用原文件当前的内容替换保存的副本，并更新各轮次中的文件信息 */
+async function adoptCurrentVersion(sessionId: string, file: Attachment): Promise<boolean> {
+  let updated: Attachment
+  try {
+    updated = await api.updateFromSource(sessionId, file)
+  } catch (e) {
+    await alertDialog('无法重传', errText(e))
+    return false
+  }
+  updateSession(sessionId, (s) => ({
+    ...s,
+    turns: s.turns.map((t) =>
+      t.user.files?.some((f) => f.id === file.id)
+        ? { ...t, user: { ...t.user, files: t.user.files.map((f) => (f.id === file.id ? updated : f)) } }
+        : t
+    )
+  }))
+  saveSessionSoon(sessionId, 0)
+  return true
+}
+
+/**
+ * 发送前检查上下文中的文件在厂商服务器上的副本是否已过期。过期时询问是否重传，
+ * 并按原文件的情况（已修改、已删除、保存的副本丢失）逐个确认重传哪个版本。返回 false 表示取消发送。
+ */
+async function confirmExpiredFiles(sessionId: string, turns: Turn[]): Promise<boolean> {
+  const s = get().sessions[sessionId]
+  const provider = s && get().settings.providers[s.params.providerId]
+  const files = turns.flatMap((t) => t.user.files ?? [])
+  if (!provider || !files.length) return true
+  let expired: ExpiredFile[]
+  try {
+    expired = await api.checkRemoteFiles(sessionId, provider, files)
+  } catch {
+    return true
+  }
+  if (!expired.length) return true
+  const names = expired.map((f) => `「${f.name}」`).join('\n')
+  const ok = await confirmDialog(
+    '文件已过期',
+    `之前对话中的以下文件在服务器上已过期：\n${names}\n\n继续这个对话需要重新上传，是否重传？`,
+    { okText: '重传' }
+  )
+  if (!ok) return false
+  for (const f of expired) {
+    const file = files.find((x) => x.id === f.id)
+    if (!file) continue
+    if (f.stored) {
+      if (f.source === 'modified') {
+        const choice = await choiceDialog('文件已被修改', `「${f.name}」文件已被修改，重传哪个版本？`, [
+          { label: '原始版本', value: 'original', primary: true },
+          { label: '修改后的版本', value: 'modified' }
+        ])
+        if (!choice) return false
+        if (choice === 'modified' && !(await adoptCurrentVersion(sessionId, file))) return false
+      } else if (f.source === 'deleted') {
+        const go = await confirmDialog(
+          '文件已被删除',
+          `「${f.name}」的原文件已被删除，将重传发送时保存的原始版本。`,
+          { okText: '重传原始版本' }
+        )
+        if (!go) return false
+      }
+    } else if (f.source === 'same') {
+      // 保存的副本丢失，但原文件没有变化：直接用原文件恢复
+      if (!(await adoptCurrentVersion(sessionId, file))) return false
+    } else if (f.source === 'modified') {
+      const go = await confirmDialog(
+        '文件已被修改',
+        `「${f.name}」发送时保存的原始版本已丢失，原文件已被修改，只能重传修改后的版本。`,
+        { okText: '重传修改后的版本' }
+      )
+      if (!go || !(await adoptCurrentVersion(sessionId, file))) return false
+    } else {
+      const go = await confirmDialog(
+        '文件已被删除',
+        `「${f.name}」的原文件已被删除，发送时保存的副本也已丢失，无法重传。是否不带这个文件继续？`,
+        { okText: '不带此文件继续' }
+      )
+      if (!go) return false
+    }
+  }
+  return true
+}
+
+/** 正在检查或复制文件、尚未开始生成的会话（防止重复发送） */
 const sending = new Set<string>()
 
 /** 发送提问（可附带文件）；成功开始时返回 true */
 export async function sendMessage(sessionId: string, text: string, pending: PendingFile[] = []): Promise<boolean> {
-  if (!get().sessions[sessionId] || get().streams[sessionId] || sending.has(sessionId)) return false
+  const s0 = get().sessions[sessionId]
+  if (!s0 || get().streams[sessionId] || sending.has(sessionId)) return false
   if (!text.trim() && !pending.length) return false
   let files: Attachment[] = []
-  if (pending.length) {
-    sending.add(sessionId)
-    try {
-      files = await api.importFiles(sessionId, pending)
-    } catch (e) {
-      await alertDialog('发送失败', (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
-      return false
-    } finally {
-      sending.delete(sessionId)
-    }
+  sending.add(sessionId)
+  try {
+    if (!(await confirmExpiredFiles(sessionId, contextTurns(s0, s0.turns.length)))) return false
+    if (pending.length) files = await api.importFiles(sessionId, pending)
+  } catch (e) {
+    await alertDialog('发送失败', errText(e))
+    return false
+  } finally {
+    sending.delete(sessionId)
   }
   const s = get().sessions[sessionId]
   if (!s || get().streams[sessionId]) return false
@@ -889,9 +985,19 @@ export async function sendMessage(sessionId: string, text: string, pending: Pend
   return true
 }
 
-export function regenerate(sessionId: string, turnId: string): void {
+export async function regenerate(sessionId: string, turnId: string): Promise<void> {
+  const s0 = get().sessions[sessionId]
+  if (!s0 || get().streams[sessionId] || sending.has(sessionId)) return
+  const idx = s0.turns.findIndex((t) => t.id === turnId)
+  if (idx < 0) return
+  sending.add(sessionId)
+  try {
+    if (!(await confirmExpiredFiles(sessionId, [...contextTurns(s0, idx), s0.turns[idx]]))) return
+  } finally {
+    sending.delete(sessionId)
+  }
   const s = get().sessions[sessionId]
-  if (!s || get().streams[sessionId]) return
+  if (!s || get().streams[sessionId] || !s.turns.some((t) => t.id === turnId)) return
   patchTurn(sessionId, turnId, () => ({ text: '', modelId: s.params.model, status: 'streaming' }))
   set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turnId]: true } } }))
   touchMeta(sessionId, { updatedAt: Date.now() })
@@ -912,11 +1018,8 @@ function startStream(sessionId: string, turnId: string): void {
   const s = get().sessions[sessionId]
   const idx = s.turns.findIndex((t) => t.id === turnId)
   const history: ChatHistoryItem[] = []
-  for (const t of s.turns.slice(0, idx)) {
-    if (t.excluded) continue
-    if ((t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim()) {
-      history.push(userItem(t), { role: 'model', text: t.model.text, toolCalls: t.model.toolCalls })
-    }
+  for (const t of contextTurns(s, idx)) {
+    history.push(userItem(t), { role: 'model', text: t.model.text, toolCalls: t.model.toolCalls })
   }
   history.push(userItem(s.turns[idx]))
 

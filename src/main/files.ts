@@ -1,9 +1,9 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { FILE_LIMITS, FILE_TYPES, fmtSize } from '@shared/attachments'
-import type { Attachment, PendingFile } from '@shared/types'
+import type { Attachment, ExpiredFile, PendingFile } from '@shared/types'
 import { getDataDir } from './storage'
 
 /**
@@ -99,10 +99,53 @@ export async function importFiles(sessionId: string, pending: PendingFile[]): Pr
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '')
     const id = randomUUID() + (ext ? `.${ext}` : '')
-    await fs.copyFile(f.path, join(dir, id))
-    out.push({ id, name: f.name, mimeType: f.mimeType, size: f.size, kind: f.kind })
+    const data = await fs.readFile(f.path)
+    await fs.writeFile(join(dir, id), data)
+    out.push({
+      id,
+      name: f.name,
+      mimeType: f.mimeType,
+      size: data.length,
+      kind: f.kind,
+      source: f.path,
+      sha256: sha256(data)
+    })
   }
   return out
+}
+
+const sha256 = (data: Buffer): string => createHash('sha256').update(data).digest('hex')
+
+/** 保存的副本是否还在、原文件与发送时相比是否有变化 */
+export async function localState(sessionId: string, att: Attachment): Promise<Omit<ExpiredFile, 'id' | 'name'>> {
+  const stored = await readAttachment(sessionId, att.id)
+  if (!att.source) return { stored: !!stored, source: 'unknown' }
+  let current: Buffer
+  try {
+    current = await fs.readFile(att.source)
+  } catch {
+    return { stored: !!stored, source: 'deleted' }
+  }
+  const original = att.sha256 ?? (stored ? sha256(stored) : null)
+  // 副本已丢失且没有记录内容的 SHA-256：无从比较，只能按已修改处理
+  if (!original) return { stored: false, source: 'modified' }
+  return { stored: !!stored, source: sha256(current) === original ? 'same' : 'modified' }
+}
+
+/** 用原文件当前的内容替换保存的副本（重传修改后的版本），返回更新后的文件信息 */
+export async function updateFromSource(sessionId: string, att: Attachment): Promise<Attachment> {
+  if (!att.source) throw new Error(`「${att.name}」没有记录原文件的位置`)
+  let f: PendingFile
+  try {
+    f = await classify(att.source)
+  } catch (e) {
+    throw new Error(`无法读取「${att.name}」的原文件：${(e as Error).message}`)
+  }
+  if (f.kind !== att.kind) throw new Error(`「${att.name}」的原文件已不是同一类文件`)
+  const data = await fs.readFile(att.source)
+  await fs.mkdir(sessionFilesDir(sessionId), { recursive: true })
+  await fs.writeFile(filePath(sessionId, att.id), data)
+  return { ...att, size: data.length, sha256: sha256(data) }
 }
 
 /** 读取已保存的文件；文件已丢失时返回 null */

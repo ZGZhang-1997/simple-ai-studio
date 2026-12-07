@@ -2,12 +2,14 @@ import { create } from 'zustand'
 
 // ---------- 对话框（替代 Electron 中不可用的 window.prompt） ----------
 export interface DialogRequest {
-  kind: 'confirm' | 'prompt' | 'alert'
+  kind: 'confirm' | 'prompt' | 'alert' | 'choice'
   title: string
   message?: string
   defaultValue?: string
   okText?: string
   danger?: boolean
+  /** kind 为 choice 时的选项（另有「取消」）；primary 的选项获得焦点 */
+  choices?: { label: string; value: string; primary?: boolean }[]
   resolve: (value: string | boolean | null) => void
 }
 
@@ -91,6 +93,14 @@ export const confirmDialog = (
 
 export const promptDialog = (title: string, defaultValue = '', message?: string): Promise<string | null> =>
   ask({ kind: 'prompt', title, defaultValue, message }).then((v) => (typeof v === 'string' ? v : null))
+
+/** 多个选项的对话框；取消时返回 null */
+export const choiceDialog = (
+  title: string,
+  message: string,
+  choices: { label: string; value: string; primary?: boolean }[]
+): Promise<string | null> =>
+  ask({ kind: 'choice', title, message, choices }).then((v) => (typeof v === 'string' ? v : null))
 
 export const alertDialog = (title: string, message?: string): Promise<void> =>
   ask({ kind: 'alert', title, message }).then(() => undefined)

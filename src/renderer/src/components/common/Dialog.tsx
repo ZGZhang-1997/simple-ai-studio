@@ -17,8 +17,10 @@ export default function Dialog(): React.JSX.Element | null {
   }, [dialog])
 
   if (!dialog) return null
-  const cancel = (): void => dialog.resolve(dialog.kind === 'prompt' ? null : false)
-  const ok = (): void => dialog.resolve(dialog.kind === 'prompt' ? value : true)
+  const primary = dialog.choices?.find((c) => c.primary) ?? dialog.choices?.[0]
+  const cancel = (): void => dialog.resolve(dialog.kind === 'prompt' || dialog.kind === 'choice' ? null : false)
+  const ok = (): void =>
+    dialog.resolve(dialog.kind === 'prompt' ? value : dialog.kind === 'choice' ? (primary?.value ?? null) : true)
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
@@ -36,14 +38,35 @@ export default function Dialog(): React.JSX.Element | null {
           <input ref={inputRef} className="input" value={value} onChange={(e) => setValue(e.target.value)} />
         )}
         <div className="dialog-actions">
-          {dialog.kind !== 'alert' && (
-            <button className="btn" onClick={cancel}>
-              取消
-            </button>
+          {dialog.kind === 'choice' ? (
+            // 多个选项时「取消」放在最后
+            <>
+              {dialog.choices?.map((c) => (
+                <button
+                  key={c.value}
+                  ref={c === primary ? okRef : undefined}
+                  className={`btn ${c === primary ? 'btn-primary' : ''}`}
+                  onClick={() => dialog.resolve(c.value)}
+                >
+                  {c.label}
+                </button>
+              ))}
+              <button className="btn" onClick={cancel}>
+                取消
+              </button>
+            </>
+          ) : (
+            <>
+              {dialog.kind !== 'alert' && (
+                <button className="btn" onClick={cancel}>
+                  取消
+                </button>
+              )}
+              <button ref={okRef} className={`btn ${dialog.danger ? 'btn-danger' : 'btn-primary'}`} onClick={ok}>
+                {dialog.okText ?? '确定'}
+              </button>
+            </>
           )}
-          <button ref={okRef} className={`btn ${dialog.danger ? 'btn-danger' : 'btn-primary'}`} onClick={ok}>
-            {dialog.okText ?? '确定'}
-          </button>
         </div>
       </div>
     </div>

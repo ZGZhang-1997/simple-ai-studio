@@ -4,9 +4,8 @@ type ProviderId = 'gemini' | 'deepseek'
 
 /**
  * 可发送的文件类型（按扩展名）。表中没有的扩展名，内容是 UTF-8 文本时按文本文件发送。
- *  - text：文本文件，内容直接放进提问（各模型都支持）
- *  - image / pdf / audio / video：Gemini 以内嵌数据发送
- *  - image / pdf / office：DeepSeek 图片以内嵌数据发送，文档先上传到其文件接口再引用
+ *  - text / image / pdf / audio / video：Gemini 以内嵌数据发送（文本文件按 text/plain）
+ *  - text / image / pdf / office：DeepSeek 图片以内嵌数据发送，文本文件和文档先上传到其文件接口再引用
  */
 export const FILE_TYPES: Record<string, { mimeType: string; kind: AttachmentKind }> = {
   png: { mimeType: 'image/png', kind: 'image' },
@@ -76,12 +75,4 @@ export function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-/** 文本文件放进提问时的格式：文件名 + 代码块（内容中有连续反引号时用更长的围栏） */
-export function textFileBlock(name: string, content: string): string {
-  const longest = Math.max(2, ...(content.match(/`+/g) ?? []).map((s) => s.length))
-  const mark = '`'.repeat(longest + 1)
-  const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
-  return `文件「${name}」：\n${mark}${ext}\n${content.replace(/\n$/, '')}\n${mark}`
 }

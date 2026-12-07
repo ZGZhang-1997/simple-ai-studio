@@ -127,7 +127,7 @@ export default function Composer({
     setText('')
     setFiles([])
     drafts.delete(sessionId)
-    // 文件复制失败时恢复输入框中的内容
+    // 文件复制失败或取消重传过期文件时恢复输入框中的内容
     if (!(await sendMessage(sessionId, sentText, sentFiles))) {
       drafts.set(sessionId, sentText)
       if (sentFiles.length) draftFiles.set(sessionId, sentFiles)
