@@ -1293,6 +1293,93 @@ body.resizing .toc-resizer.active {
   align-items: center;
   gap: 0.35rem;
 }
+/* 只有图标的按钮（添加文件）：圆形 */
+.chip-btn.icon-only {
+  justify-content: center;
+  width: 1.85rem;
+  padding: 0;
+}
+/* ---- 文件标签（待发送的在发送框中，已发送的在提问中） ---- */
+.file-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.composer-files {
+  margin: 0.1rem 0 0.4rem;
+}
+.turn-files {
+  margin-top: 0.4rem;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 18rem;
+  height: 1.85rem;
+  padding: 0 0.3rem 0 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  font-size: 0.82rem;
+  color: var(--text);
+}
+.file-chip.clickable {
+  padding-right: 0.6rem;
+  cursor: pointer;
+}
+.file-chip.clickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.file-chip-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.file-chip-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-chip-size {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+/* 当前模型不支持的文件 */
+.file-chip.warn {
+  border-color: var(--danger);
+}
+.file-chip.warn .file-chip-icon {
+  color: var(--danger);
+}
+.file-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.file-chip-remove:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.collapsed-files {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+  color: var(--text-3);
+  font-size: 0.8rem;
+}
 /* 圆角方形：圆角为发送框圆角减去其右下内边距，与发送框的圆角同心 */
 .send-btn {
   display: inline-flex;

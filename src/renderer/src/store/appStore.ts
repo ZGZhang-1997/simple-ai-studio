@@ -12,10 +12,12 @@ import {
   DEFAULT_SESSION_TITLE,
   TEMP_SESSION_TITLE,
   UNCATEGORIZED_ID,
+  type Attachment,
   type ChatEvent,
   type ChatHistoryItem,
   type ChatParams,
   type Folder,
+  type PendingFile,
   type SessionData,
   type SessionMeta,
   type Settings,
@@ -24,7 +26,7 @@ import {
   type Tree,
   type Turn
 } from '@shared/types'
-import { confirmDialog, showToast, useUi } from './uiStore'
+import { alertDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
 
@@ -839,17 +841,40 @@ export function setAllTurns(sessionId: string, expand: boolean): void {
 export function deleteTurn(sessionId: string, turnId: string): void {
   const st = get().streams[sessionId]
   if (st?.turnId === turnId) return
+  const files = get().sessions[sessionId]?.turns.find((t) => t.id === turnId)?.user.files
   updateSession(sessionId, (s) => ({ ...s, turns: s.turns.filter((t) => t.id !== turnId) }))
   saveSessionSoon(sessionId)
+  // 这一轮提问附带的文件一起删除
+  if (files?.length) {
+    void api.deleteFiles(sessionId, files.map((f) => f.id)).catch(() => undefined)
+  }
 }
 
-export async function sendMessage(sessionId: string, text: string): Promise<void> {
+/** 正在复制文件、尚未开始生成的会话（防止重复发送） */
+const sending = new Set<string>()
+
+/** 发送提问（可附带文件）；成功开始时返回 true */
+export async function sendMessage(sessionId: string, text: string, pending: PendingFile[] = []): Promise<boolean> {
+  if (!get().sessions[sessionId] || get().streams[sessionId] || sending.has(sessionId)) return false
+  if (!text.trim() && !pending.length) return false
+  let files: Attachment[] = []
+  if (pending.length) {
+    sending.add(sessionId)
+    try {
+      files = await api.importFiles(sessionId, pending)
+    } catch (e) {
+      await alertDialog('发送失败', (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      return false
+    } finally {
+      sending.delete(sessionId)
+    }
+  }
   const s = get().sessions[sessionId]
-  if (!s || get().streams[sessionId] || !text.trim()) return
+  if (!s || get().streams[sessionId]) return false
   const now = Date.now()
   const turn: Turn = {
     id: newId(),
-    user: { text, createdAt: now },
+    user: { text, createdAt: now, ...(files.length ? { files } : {}) },
     model: { text: '', modelId: s.params.model, status: 'streaming' }
   }
   updateSession(sessionId, (x) => ({ ...x, turns: [...x.turns, turn] }))
@@ -861,6 +886,7 @@ export async function sendMessage(sessionId: string, text: string): Promise<void
   recordParams(sessionId, s.params)
   saveSessionSoon(sessionId, 0)
   startStream(sessionId, turn.id)
+  return true
 }
 
 export function regenerate(sessionId: string, turnId: string): void {
@@ -877,6 +903,10 @@ export function stopGeneration(sessionId: string): void {
   if (st) void api.chatAbort(st.requestId)
 }
 
+/** 提问及其附带的文件 */
+const userItem = (t: Turn): ChatHistoryItem =>
+  t.user.files?.length ? { role: 'user', text: t.user.text, files: t.user.files } : { role: 'user', text: t.user.text }
+
 function startStream(sessionId: string, turnId: string): void {
   const { settings } = get()
   const s = get().sessions[sessionId]
@@ -885,10 +915,10 @@ function startStream(sessionId: string, turnId: string): void {
   for (const t of s.turns.slice(0, idx)) {
     if (t.excluded) continue
     if ((t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim()) {
-      history.push({ role: 'user', text: t.user.text }, { role: 'model', text: t.model.text, toolCalls: t.model.toolCalls })
+      history.push(userItem(t), { role: 'model', text: t.model.text, toolCalls: t.model.toolCalls })
     }
   }
-  history.push({ role: 'user', text: s.turns[idx].user.text })
+  history.push(userItem(s.turns[idx]))
 
   const provider = settings.providers[s.params.providerId]
   const prompt = settings.systemPrompts.find((p) => p.id === s.params.systemPromptId)
@@ -904,7 +934,7 @@ function startStream(sessionId: string, turnId: string): void {
     return
   }
   api
-    .chatStart({ requestId, provider, params: s.params, systemInstruction: prompt?.content ?? null, history })
+    .chatStart({ requestId, sessionId, provider, params: s.params, systemInstruction: prompt?.content ?? null, history })
     .catch((e) => handleChatEvent({ requestId, type: 'error', message: (e as Error).message }))
 }
 

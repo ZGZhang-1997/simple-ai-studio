@@ -7,6 +7,7 @@ import type {
   ChatEvent,
   ChatRequest,
   NetworkTarget,
+  PendingFile,
   ProviderConfig,
   SessionData,
   Settings,
@@ -16,6 +17,7 @@ import type {
 import { testNetwork } from './network'
 import { createPreview, renderDiagram } from './render'
 import { getProvider } from './providers'
+import * as files from './files'
 import * as storage from './storage'
 
 const activeRequests = new Map<string, AbortController>()
@@ -133,6 +135,11 @@ export function registerIpc(): void {
     if (text.length > 20 * 1024 * 1024) throw new Error('数据太大')
     return text
   })
+
+  ipcMain.handle('files:pick', (e) => files.pickFiles(BrowserWindow.fromWebContents(e.sender)))
+  ipcMain.handle('files:import', (_e, sessionId: string, pending: PendingFile[]) => files.importFiles(sessionId, pending))
+  ipcMain.handle('files:delete', (_e, sessionId: string, ids: string[]) => files.deleteFiles(sessionId, ids))
+  ipcMain.handle('files:open', (_e, sessionId: string, id: string, name: string) => files.openFile(sessionId, id, name))
 
   ipcMain.handle('file:saveImage', async (e, name: string, variants: { ext: string; data: string }[]) => {
     const win = BrowserWindow.fromWebContents(e.sender)

@@ -81,7 +81,7 @@ export default function DataSettings(): React.JSX.Element {
             <Download size="1em" /> 导入备份
           </button>
         </div>
-        <div className="field-hint">备份文件不包含 API Key。</div>
+        <div className="field-hint">备份文件不包含 API Key 和随提问发送的文件。</div>
       </div>
 
       <div className="card">

@@ -1,6 +1,11 @@
 import { net } from 'electron'
+import { createHash } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { join } from 'node:path'
 import { PROVIDERS } from '@shared/providers'
-import type { ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
+import type { Attachment, ChatHistoryItem, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
+import { sessionFilesDir } from '../files'
+import { prepareFiles } from './attachments'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -13,14 +18,72 @@ function headers(config: ProviderConfig): Record<string, string> {
   return { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey.trim()}` }
 }
 
-function buildBody(req: ChatRequest): Record<string, unknown> {
+/**
+ * PDF、Word、PowerPoint 需先上传到 DeepSeek 的文件接口，提问中引用返回的 file_id。
+ * 上传过的文件记在会话文件夹的 .deepseek-files.json 中（按接口地址和 API Key 区分），之后的轮次不再重复上传。
+ */
+async function uploadDocument(req: ChatRequest, att: Attachment, data: Buffer, signal: AbortSignal): Promise<string> {
+  const { provider } = req
+  const cachePath = join(sessionFilesDir(req.sessionId), '.deepseek-files.json')
+  const account = createHash('sha256')
+    .update(`${apiBase(provider)}\n${provider.apiKey.trim()}`)
+    .digest('hex')
+    .slice(0, 16)
+  const key = `${account}:${att.id}`
+  let cache: Record<string, string> = {}
+  try {
+    cache = JSON.parse(await fs.readFile(cachePath, 'utf8'))
+  } catch {
+    // 尚未上传过
+  }
+  if (cache[key]) return cache[key]
+  const form = new FormData()
+  // purpose 须在 file 之前
+  form.append('purpose', 'text_recognition')
+  form.append('file', new Blob([new Uint8Array(data)], { type: att.mimeType }), att.name)
+  const { Authorization } = headers(provider)
+  const res = await net.fetch(`${apiBase(provider)}/files`, {
+    method: 'POST',
+    headers: { Authorization },
+    body: form,
+    signal
+  })
+  if (!res.ok) throw new Error(`上传文件「${att.name}」失败：${await readError(res)}`)
+  const j = (await res.json()) as { id?: string }
+  if (!j.id) throw new Error(`上传文件「${att.name}」失败：没有返回文件 ID`)
+  cache[key] = j.id
+  await fs.writeFile(cachePath, JSON.stringify(cache, null, 2))
+  return j.id
+}
+
+/** 提问的内容：有图片或文档时为分段的数组，否则为文字 */
+async function userContent(req: ChatRequest, h: ChatHistoryItem, signal: AbortSignal): Promise<unknown> {
+  if (!h.files?.length) return h.text
+  const f = await prepareFiles(req.sessionId, 'deepseek', h)
+  if (!f.binaries.length) return f.text
+  const parts: unknown[] = []
+  for (const { att, data } of f.binaries) {
+    if (att.kind === 'image') {
+      parts.push({ type: 'image_url', image_url: { url: `data:${att.mimeType};base64,${data.toString('base64')}` } })
+    } else {
+      parts.push({ type: 'file', file_id: await uploadDocument(req, att, data, signal) })
+    }
+  }
+  if (f.text) parts.push({ type: 'text', text: f.text })
+  return parts
+}
+
+async function buildBody(req: ChatRequest, signal: AbortSignal): Promise<Record<string, unknown>> {
   const { params } = req
   // 多轮对话不需要回传 reasoning_content，但需原样回传 server_tool_calls 才能保留读过的网页
-  const messages: Record<string, unknown>[] = req.history.map((h) =>
-    h.role === 'model'
-      ? { role: 'assistant', content: h.text, ...(h.toolCalls ? { server_tool_calls: h.toolCalls } : {}) }
-      : { role: 'user', content: h.text }
-  )
+  const messages: Record<string, unknown>[] = []
+  for (const h of req.history) {
+    messages.push(
+      h.role === 'model'
+        ? { role: 'assistant', content: h.text, ...(h.toolCalls ? { server_tool_calls: h.toolCalls } : {}) }
+        : { role: 'user', content: await userContent(req, h, signal) }
+    )
+  }
   if (req.systemInstruction?.trim()) messages.unshift({ role: 'system', content: req.systemInstruction })
 
   const body: Record<string, unknown> = {
@@ -93,7 +156,7 @@ export const deepseekProvider: ChatProvider = {
     const res = await net.fetch(`${apiBase(provider)}/chat/completions`, {
       method: 'POST',
       headers: headers(provider),
-      body: JSON.stringify(buildBody(req)),
+      body: JSON.stringify(await buildBody(req, signal)),
       signal
     })
     if (!res.ok || !res.body) throw new Error(await readError(res))

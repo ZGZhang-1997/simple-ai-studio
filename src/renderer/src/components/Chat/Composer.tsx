@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowUp, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
-import type { ChatParams } from '@shared/types'
+import { AlertTriangle, ArrowUp, Paperclip, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
+import type { ChatParams, PendingFile } from '@shared/types'
+import { fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { defaultParams } from '@shared/defaults'
 import { countCustomParams } from '@shared/providers'
-import { useUi } from '../../store/uiStore'
+import { alertDialog, useUi } from '../../store/uiStore'
+import FileChip from './FileChip'
 import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
 import ParamsPanel from './ParamsPanel'
 import ThinkingSelect from './ThinkingSelect'
 
-/** 各会话未发送的草稿（切换标签时保留） */
+/** 各会话未发送的草稿和选好的文件（切换标签时保留） */
 const drafts = new Map<string, string>()
+const draftFiles = new Map<string, PendingFile[]>()
 
 function fitHeight(ta: HTMLTextAreaElement): void {
   const max = window.innerHeight * 0.4
@@ -31,6 +34,7 @@ export default function Composer({
   const settings = useApp((s) => s.settings)
   const openSettings = useUi((s) => s.openSettings)
   const [text, setText] = useState(() => drafts.get(sessionId) ?? '')
+  const [files, setFiles] = useState<PendingFile[]>(() => draftFiles.get(sessionId) ?? [])
   const [panelOpen, setPanelOpen] = useState(false)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -44,6 +48,28 @@ export default function Composer({
   useEffect(() => {
     drafts.set(sessionId, text)
   }, [sessionId, text])
+
+  useEffect(() => {
+    if (files.length) draftFiles.set(sessionId, files)
+    else draftFiles.delete(sessionId)
+  }, [sessionId, files])
+
+  /** 当前模型不支持的文件的说明 */
+  const supportedText = SUPPORTED_TEXT[params.providerId as keyof typeof SUPPORTED_TEXT]
+  const warnOf = (f: PendingFile): string | undefined =>
+    fileSupported(params.providerId, f)
+      ? undefined
+      : `当前模型（${provider?.name ?? params.providerId}）不支持此类文件${supportedText ? `；支持：${supportedText}` : ''}`
+
+  const addFiles = async (): Promise<void> => {
+    pinTab(sessionId)
+    const picked = await window.api.pickFiles()
+    if (picked.files.length) {
+      setFiles((prev) => [...prev, ...picked.files.filter((p) => !prev.some((x) => x.path === p.path))])
+    }
+    if (picked.errors.length) await alertDialog('以下文件无法添加', picked.errors.join('\n'))
+    taRef.current?.focus()
+  }
 
   useEffect(() => {
     // 从目录树单击打开时焦点留在目录树，这样可以直接按 Del 删除
@@ -84,11 +110,30 @@ export default function Composer({
     }
   }, [panelOpen])
 
-  const send = (): void => {
-    if (busy || !text.trim()) return
-    void sendMessage(sessionId, text)
+  const canSend = !!text.trim() || files.length > 0
+
+  const send = async (): Promise<void> => {
+    if (busy || !canSend) return
+    const bad = files.filter((f) => !fileSupported(params.providerId, f))
+    if (bad.length) {
+      await alertDialog(
+        '当前模型不支持这些文件',
+        `${bad.map((f) => `「${f.name}」`).join('、')}\n\n${provider?.name ?? params.providerId} 支持：${supportedText ?? '文本文件'}。请移除这些文件，或换用其他模型。`
+      )
+      return
+    }
+    const sentText = text
+    const sentFiles = files
     setText('')
+    setFiles([])
     drafts.delete(sessionId)
+    // 文件复制失败时恢复输入框中的内容
+    if (!(await sendMessage(sessionId, sentText, sentFiles))) {
+      drafts.set(sessionId, sentText)
+      if (sentFiles.length) draftFiles.set(sessionId, sentFiles)
+      setText(sentText)
+      setFiles(sentFiles)
+    }
   }
 
   return (
@@ -106,6 +151,20 @@ export default function Composer({
         </div>
       )}
       <div className="composer-box">
+        {files.length > 0 && (
+          <div className="file-list composer-files">
+            {files.map((f) => (
+              <FileChip
+                key={f.path}
+                name={f.name}
+                size={f.size}
+                kind={f.kind}
+                warn={warnOf(f)}
+                onRemove={() => setFiles((prev) => prev.filter((x) => x.path !== f.path))}
+              />
+            ))}
+          </div>
+        )}
         <textarea
           ref={taRef}
           className="composer-input"
@@ -119,11 +178,15 @@ export default function Composer({
             pinTab(sessionId)
             if (e.key === 'Enter' && e.ctrlKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              send()
+              void send()
             }
           }}
         />
         <div className="composer-bar">
+          <button className="chip-btn icon-only" title="添加文件" onClick={() => void addFiles()}>
+            <Paperclip size="1em" />
+          </button>
+
           <select
             className="chip-select"
             title="模型"
@@ -199,7 +262,7 @@ export default function Composer({
               <span>停止</span>
             </button>
           ) : (
-            <button className="send-btn" title="发送 (Ctrl+Enter)" disabled={!text.trim()} onClick={send}>
+            <button className="send-btn" title="发送 (Ctrl+Enter)" disabled={!canSend} onClick={() => void send()}>
               <span>Ctrl+Enter</span>
               <ArrowUp size="1.1em" />
             </button>

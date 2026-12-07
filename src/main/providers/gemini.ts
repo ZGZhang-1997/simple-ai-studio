@@ -1,6 +1,7 @@
 import { net } from 'electron'
 import { effectiveThinkingLevel, PROVIDERS, thinkingSpec } from '@shared/providers'
 import type { ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
+import { prepareFiles } from './attachments'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -108,7 +109,18 @@ export const geminiProvider: ChatProvider = {
 
   async streamChat(req: ChatRequest, emit: EmitFn, signal: AbortSignal) {
     const { requestId, provider, params } = req
-    const contents = req.history.map((h) => ({ role: h.role, parts: [{ text: h.text }] }))
+    const contents = await Promise.all(
+      req.history.map(async (h) => {
+        if (h.role !== 'user' || !h.files?.length) return { role: h.role, parts: [{ text: h.text }] }
+        // 文件以内嵌数据发送，放在提问文字之前
+        const f = await prepareFiles(req.sessionId, 'gemini', h)
+        const parts: unknown[] = f.binaries.map(({ att, data }) => ({
+          inlineData: { mimeType: att.mimeType, data: data.toString('base64') }
+        }))
+        if (f.text || !parts.length) parts.push({ text: f.text })
+        return { role: 'user', parts }
+      })
+    )
     const url = `${apiBase(provider)}/v1beta/models/${encodeURIComponent(params.model)}:streamGenerateContent?alt=sse`
 
     const post = (includeThoughts: boolean): Promise<Response> =>

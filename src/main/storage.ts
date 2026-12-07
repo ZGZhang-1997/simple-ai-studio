@@ -184,6 +184,8 @@ export async function deleteSession(id: string): Promise<void> {
   // 等待进行中的写入完成，否则文件会在删除后又被写回
   await writeChains.get(path)?.catch(() => undefined)
   await fs.rm(path, { force: true })
+  // 随提问发送的文件
+  await fs.rm(join(getDataDir(), 'files', id), { recursive: true, force: true })
 }
 
 export async function listSessionIds(): Promise<string[]> {

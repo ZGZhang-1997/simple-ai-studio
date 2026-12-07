@@ -87,9 +87,32 @@ export interface ReplyImage {
 
 export type ReplyStatus = 'streaming' | 'done' | 'stopped' | 'error'
 
+/** 文件类别，见 attachments.ts */
+export type AttachmentKind = 'text' | 'image' | 'pdf' | 'office' | 'audio' | 'video'
+
+/** 随提问发送的文件，保存在 data/files/<会话 ID>/<id> */
+export interface Attachment {
+  /** 保存的文件名（随机 ID + 扩展名） */
+  id: string
+  /** 原文件名 */
+  name: string
+  mimeType: string
+  size: number
+  kind: AttachmentKind
+}
+
+/** 已选择、尚未发送的文件 */
+export interface PendingFile {
+  path: string
+  name: string
+  mimeType: string
+  size: number
+  kind: AttachmentKind
+}
+
 export interface Turn {
   id: string
-  user: { text: string; createdAt: number }
+  user: { text: string; createdAt: number; files?: Attachment[] }
   /** 不作为上下文传入：之后的轮次发送时忽略这一轮的提问和回复，只作记录 */
   excluded?: boolean
   model: {
@@ -191,11 +214,15 @@ export interface InitialState {
 export interface ChatHistoryItem {
   role: 'user' | 'model'
   text: string
+  /** 提问附带的文件 */
+  files?: Attachment[]
   toolCalls?: unknown
 }
 
 export interface ChatRequest {
   requestId: string
+  /** 附带的文件保存在该会话的文件夹中 */
+  sessionId: string
   provider: ProviderConfig
   params: ChatParams
   systemInstruction: string | null
@@ -260,6 +287,13 @@ export interface Api {
   fetchText(url: string): Promise<string>
   /** 弹出保存对话框保存图片；variants 是可选的格式（base64），返回保存的路径，取消时返回 null */
   saveImage(name: string, variants: { ext: string; data: string }[]): Promise<string | null>
+  /** 选择要发送的文件；不支持或过大的文件在 errors 中说明 */
+  pickFiles(): Promise<{ files: PendingFile[]; errors: string[] }>
+  /** 把选择的文件复制到会话的文件夹，返回保存后的文件信息 */
+  importFiles(sessionId: string, files: PendingFile[]): Promise<Attachment[]>
+  deleteFiles(sessionId: string, ids: string[]): Promise<void>
+  /** 用系统默认程序打开已发送的文件 */
+  openFile(sessionId: string, id: string, name: string): Promise<void>
   /** 窗口关闭前调用：渲染进程在回调中保存所有未写盘的数据 */
   onFlushRequest(cb: () => Promise<void>): void
 }

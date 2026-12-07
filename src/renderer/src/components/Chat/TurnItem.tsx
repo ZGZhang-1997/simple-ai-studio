@@ -1,8 +1,20 @@
 import { memo, useRef } from 'react'
-import { AlertCircle, Brain, ChevronDown, ChevronUp, Globe, Link2, Link2Off, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  AlertCircle,
+  Brain,
+  ChevronDown,
+  ChevronUp,
+  Globe,
+  Link2,
+  Link2Off,
+  Paperclip,
+  RotateCcw,
+  Trash2
+} from 'lucide-react'
 import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, setTurnExcluded, toggleTurn } from '../../store/appStore'
-import { confirmDialog } from '../../store/uiStore'
+import { alertDialog, confirmDialog } from '../../store/uiStore'
+import FileChip from './FileChip'
 import Markdown from './Markdown'
 import ReplyImage from './ReplyImage'
 import ReplyToc from './ReplyToc'
@@ -41,7 +53,13 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Prop
         title="点击展开"
       >
         {tag}
-        <div className="collapsed-text">{user.text}</div>
+        <div className="collapsed-text">{user.text.trim() ? user.text : user.files?.map((f) => f.name).join('、')}</div>
+        {!!user.files?.length && (
+          <span className="collapsed-files" title={user.files.map((f) => f.name).join('\n')}>
+            <Paperclip size="0.9em" />
+            {user.files.length}
+          </span>
+        )}
         {model.status === 'error' && <AlertCircle className="collapsed-flag error" size="1em" />}
         {streaming && <span className="dots small" />}
         <button className="expand-btn" title="展开">
@@ -75,6 +93,23 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc }: Prop
               <span>收起</span>
             </button>
           </div>
+          {!!user.files?.length && (
+            <div className="file-list turn-files">
+              {user.files.map((f) => (
+                <FileChip
+                  key={f.id}
+                  name={f.name}
+                  size={f.size}
+                  kind={f.kind}
+                  onOpen={() =>
+                    void window.api
+                      .openFile(sessionId, f.id, f.name)
+                      .catch(() => alertDialog('无法打开文件', `「${f.name}」已丢失或无法打开。`))
+                  }
+                />
+              ))}
+            </div>
+          )}
           <div className="user-foot">
             <span className="msg-time">{fmtTime(user.createdAt)}</span>
             {tag}

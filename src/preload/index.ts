@@ -28,6 +28,10 @@ const api: Api = {
   htmlPreview: (html) => ipcRenderer.invoke('render:htmlPreview', html),
   fetchText: (url) => ipcRenderer.invoke('net:fetchText', url),
   saveImage: (name, variants) => ipcRenderer.invoke('file:saveImage', name, variants),
+  pickFiles: () => ipcRenderer.invoke('files:pick'),
+  importFiles: (sessionId, files) => ipcRenderer.invoke('files:import', sessionId, files),
+  deleteFiles: (sessionId, ids) => ipcRenderer.invoke('files:delete', sessionId, ids),
+  openFile: (sessionId, id, name) => ipcRenderer.invoke('files:open', sessionId, id, name),
   onFlushRequest: (cb) => {
     ipcRenderer.on('app:flush', async () => {
       try {
