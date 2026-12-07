@@ -59,7 +59,7 @@ export default function Dialog(): React.JSX.Element | null {
             <>
               {dialog.kind !== 'alert' && (
                 <button className="btn" onClick={cancel}>
-                  取消
+                  {dialog.cancelText ?? '取消'}
                 </button>
               )}
               <button ref={okRef} className={`btn ${dialog.danger ? 'btn-danger' : 'btn-primary'}`} onClick={ok}>

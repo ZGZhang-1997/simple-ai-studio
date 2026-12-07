@@ -827,20 +827,33 @@ body.dragging * {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 1.6rem 0 0.45rem;
+  padding: 0 3.2rem 0 0.45rem;
 }
 .chat-toolbar-center.renaming {
   flex: 0 1 20rem;
   padding: 0;
 }
-.chat-toolbar .chat-title + .chat-rename-btn {
+/* 会话名右侧：重命名、用大模型生成会话名 */
+.chat-toolbar .chat-title + .chat-rename-btn,
+.chat-toolbar .chat-name-ai-btn {
   position: absolute;
-  right: 0;
+  right: 1.6rem;
   top: 50%;
   transform: translateY(-50%);
   width: 1.6rem;
   height: 1.6rem;
   color: var(--text-3);
+}
+.chat-toolbar .chat-name-ai-btn {
+  right: 0;
+}
+.chat-toolbar .chat-name-ai-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chat-toolbar .chat-name-ai-btn:has(.spin):disabled {
+  opacity: 1;
+  color: var(--accent);
 }
 .rename-input.chat-rename {
   flex: 1 1 auto;
@@ -1910,6 +1923,25 @@ body.resizing .toc-resizer.active {
 .field > label {
   font-size: 0.88rem;
   color: var(--text-2);
+}
+/* 标签与右侧的小按钮同一行 */
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1.6rem;
+}
+.field-label-row > label {
+  font-size: 0.88rem;
+  color: var(--text-2);
+}
+.title-model {
+  align-self: flex-start;
+  min-width: 16rem;
+}
+.title-prompt {
+  min-height: 5.5rem;
+  resize: vertical;
 }
 .field.grow {
   flex: 1;

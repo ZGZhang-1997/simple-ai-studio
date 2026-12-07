@@ -3,10 +3,12 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Columns2,
+  LoaderCircle,
   MessageSquarePlus,
   Pencil,
   Sparkles,
-  TableOfContents
+  TableOfContents,
+  WandSparkles
 } from 'lucide-react'
 import { AUX_RATIO } from '@shared/defaults'
 import {
@@ -18,6 +20,7 @@ import {
   beginAuxWindowDrag,
   setAuxRatio,
   setSessionToc,
+  suggestTitle,
   useApp
 } from '../../store/appStore'
 import { useUi } from '../../store/uiStore'
@@ -49,6 +52,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   /** 正从分屏拖出小窗，或小窗被拖到会话区右边界（显示分屏预览） */
   const draggingOut = useApp((s) => s.auxWinDrag === sessionId)
   const dockHint = useApp((s) => s.auxDockHint)
+  const naming = useApp((s) => !!s.naming[sessionId])
   const splitRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -158,6 +162,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   if (!session) return <div className="chat" ref={rootRef} />
 
   const turns = session.turns
+  const hasQuestion = turns.some((t) => t.user.text.trim())
   const anyExpanded = turns.some((t) => expanded?.[t.id])
   const showToc = !session.hideToc
   const aux = session.aux?.open && session.aux.sessionId ? session.aux : null
@@ -281,6 +286,20 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
                 </span>
                 <button className="icon-btn chat-rename-btn" title="重命名会话" onClick={() => setRenaming(true)}>
                   <Pencil size="0.9em" />
+                </button>
+                <button
+                  className="icon-btn chat-name-ai-btn"
+                  title={
+                    naming
+                      ? '正在用大模型生成会话名…'
+                      : hasQuestion
+                        ? '用大模型生成会话名（模型和提示词在 设置 → 会话 中设置）'
+                        : '还没有提问，无法生成会话名'
+                  }
+                  disabled={naming || !hasQuestion}
+                  onClick={() => void suggestTitle(sessionId)}
+                >
+                  {naming ? <LoaderCircle size="0.9em" className="spin" /> : <WandSparkles size="0.9em" />}
                 </button>
               </>
             )}

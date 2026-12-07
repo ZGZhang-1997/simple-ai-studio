@@ -263,6 +263,8 @@ export interface Settings {
   /** 新会话的默认提示词；null 表示未指定，沿用 lastParams 中的 */
   defaultPromptId: string | null
   appearance: { theme: ThemeMode; fontSize: number }
+  /** 用大模型生成会话名：模型（providerId 为空时用该会话的模型）和系统提示词 */
+  titleGen: { providerId: string; model: string; prompt: string }
   /** 回复中的图表渲染 */
   diagrams: {
     /** PlantUML 无法离线渲染，开启后发送到 plantumlServer 生成图片 */

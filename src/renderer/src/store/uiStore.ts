@@ -7,6 +7,8 @@ export interface DialogRequest {
   message?: string
   defaultValue?: string
   okText?: string
+  /** 「取消」按钮的文字 */
+  cancelText?: string
   danger?: boolean
   /** kind 为 choice 时的选项（另有「取消」）；primary 的选项获得焦点 */
   choices?: { label: string; value: string; primary?: boolean }[]
@@ -71,24 +73,31 @@ export const useUi = create<UiState>((set) => ({
   closeSettings: () => set({ settingsOpen: false })
 }))
 
+/** 已有对话框打开时，之后的对话框排队，依次显示 */
+const dialogQueue: (() => void)[] = []
+
 function ask(req: Omit<DialogRequest, 'resolve'>): Promise<string | boolean | null> {
   return new Promise((resolve) => {
-    useUi.setState({
-      dialog: {
-        ...req,
-        resolve: (v) => {
-          useUi.setState({ dialog: null })
-          resolve(v)
+    const show = (): void =>
+      useUi.setState({
+        dialog: {
+          ...req,
+          resolve: (v) => {
+            useUi.setState({ dialog: null })
+            resolve(v)
+            dialogQueue.shift()?.()
+          }
         }
-      }
-    })
+      })
+    if (useUi.getState().dialog) dialogQueue.push(show)
+    else show()
   })
 }
 
 export const confirmDialog = (
   title: string,
   message?: string,
-  opts?: { okText?: string; danger?: boolean }
+  opts?: { okText?: string; cancelText?: string; danger?: boolean }
 ): Promise<boolean> => ask({ kind: 'confirm', title, message, ...opts }).then((v) => v === true)
 
 export const promptDialog = (title: string, defaultValue = '', message?: string): Promise<string | null> =>

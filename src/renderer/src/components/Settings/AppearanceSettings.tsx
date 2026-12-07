@@ -1,5 +1,4 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import { DEFAULT_PLANTUML_SERVER } from '@shared/defaults'
 import type { ThemeMode } from '@shared/types'
 import { updateSettings, useApp } from '../../store/appStore'
 
@@ -11,9 +10,6 @@ const THEMES: { v: ThemeMode; label: string; icon: typeof Sun }[] = [
 
 export default function AppearanceSettings(): React.JSX.Element {
   const appearance = useApp((s) => s.settings.appearance)
-  const diagrams = useApp((s) => s.settings.diagrams)
-  const setDiagrams = (patch: Partial<typeof diagrams>): void =>
-    updateSettings((s) => ({ ...s, diagrams: { ...s.diagrams, ...patch } }))
   const set = (patch: Partial<typeof appearance>): void =>
     updateSettings((s) => ({ ...s, appearance: { ...s.appearance, ...patch } }))
 
@@ -56,39 +52,6 @@ export default function AppearanceSettings(): React.JSX.Element {
           </button>
         </div>
         <div className="field-hint">调整整个界面（侧边栏、对话、设置）的文字大小。</div>
-      </div>
-      <div className="card">
-        <div className="card-title">图表渲染</div>
-        <div className="field-hint">
-          {'回复中的 Mermaid、Graphviz、D2、SVG、HTML、Vega-Lite、TikZ、PGFPlots、Typst 代码默认显示渲染结果，在本机渲染。' +
-            'Asymptote 需要本机安装 Asymptote。'}
-        </div>
-        <label className="param-row check-row">
-          <div className="param-label">
-            <span>PlantUML 在线渲染</span>
-            <span className="param-hint">PlantUML 无法在程序内离线渲染。开启后会把 PlantUML 代码发送到下面的服务器生成图片。</span>
-          </div>
-          <input
-            type="checkbox"
-            className="switch"
-            checked={diagrams.plantumlOnline}
-            onChange={(e) => setDiagrams({ plantumlOnline: e.target.checked })}
-          />
-        </label>
-        {diagrams.plantumlOnline && (
-          <div className="field">
-            <label>PlantUML 服务器</label>
-            <input
-              className="input"
-              placeholder={DEFAULT_PLANTUML_SERVER}
-              value={diagrams.plantumlServer}
-              onChange={(e) => setDiagrams({ plantumlServer: e.target.value })}
-              onBlur={() => !diagrams.plantumlServer.trim() && setDiagrams({ plantumlServer: DEFAULT_PLANTUML_SERVER })}
-              spellCheck={false}
-            />
-            <div className="field-hint">默认是 PlantUML 官方服务器，也可以填写自己部署的 PlantUML Server。</div>
-          </div>
-        )}
       </div>
     </div>
   )

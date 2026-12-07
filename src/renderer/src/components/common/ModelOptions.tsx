@@ -26,7 +26,7 @@ export default function ModelOptions({
       const missing = p.id === providerId && !models.some((m) => m.id === model)
       return { id: p.id, name: p.name, models: missing ? [{ id: model, name: model }, ...models] : models }
     })
-  if (!settings.providers[providerId]) groups.unshift({ id: providerId, name: providerId, models: [{ id: model, name: model }] })
+  if (providerId && !settings.providers[providerId]) groups.unshift({ id: providerId, name: providerId, models: [{ id: model, name: model }] })
 
   return (
     <>

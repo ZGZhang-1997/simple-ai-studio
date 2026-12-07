@@ -62,6 +62,11 @@ export function newSessionParams(s: Settings, exists: (id: string) => boolean = 
 
 export const DEFAULT_PLANTUML_SERVER = 'https://www.plantuml.com/plantuml'
 
+/** 生成会话名的默认系统提示词 */
+export const DEFAULT_TITLE_PROMPT =
+  '你是会话命名助手。用户会给出一段对话中依次提出的问题，请为这段对话起一个简洁、准确的标题，' +
+  '使用提问所用的语言，不超过 20 个字。只输出标题本身，不要加引号、书名号、句末标点或任何解释。'
+
 export const defaultSettings = (): Settings => ({
   providers: Object.fromEntries(Object.keys(PROVIDERS).map((id) => [id, defaultProvider(id)])),
   proxy: { mode: 'system', url: '' },
@@ -70,6 +75,7 @@ export const defaultSettings = (): Settings => ({
   recentParams: [],
   defaultPromptId: null,
   appearance: { theme: 'system', fontSize: 14 },
+  titleGen: { providerId: '', model: '', prompt: DEFAULT_TITLE_PROMPT },
   diagrams: { plantumlOnline: true, plantumlServer: DEFAULT_PLANTUML_SERVER },
   trash: { retention: '3m' },
   ui: { openTabs: [], activeTab: null, sidebarWidth: 260, sidebarCollapsed: false, tocWidth: TOC_WIDTH.default, collapsedFolders: [] }

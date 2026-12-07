@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { Cpu, Database, Globe, Info, Palette, ScrollText, X } from 'lucide-react'
+import { Cpu, Database, Globe, Info, MessagesSquare, Palette, X } from 'lucide-react'
 import { useUi } from '../../store/uiStore'
 import ProviderSettings from './ProviderSettings'
 import NetworkSettings from './NetworkSettings'
-import PromptSettings from './PromptSettings'
+import SessionSettings from './SessionSettings'
 import AppearanceSettings from './AppearanceSettings'
 import DataSettings from './DataSettings'
 import AboutSettings from './AboutSettings'
@@ -11,7 +11,7 @@ import AboutSettings from './AboutSettings'
 const PAGES = [
   { id: 'provider', label: '模型api配置', icon: Cpu, el: ProviderSettings },
   { id: 'network', label: '网络环境', icon: Globe, el: NetworkSettings },
-  { id: 'prompts', label: '系统提示词', icon: ScrollText, el: PromptSettings },
+  { id: 'prompts', label: '会话', icon: MessagesSquare, el: SessionSettings },
   { id: 'appearance', label: '外观', icon: Palette, el: AppearanceSettings },
   { id: 'data', label: '数据', icon: Database, el: DataSettings },
   { id: 'about', label: '关于', icon: Info, el: AboutSettings }

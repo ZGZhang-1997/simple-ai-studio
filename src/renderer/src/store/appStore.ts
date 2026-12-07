@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import {
   AUX_RATIO,
+  defaultParams,
   defaultSettings,
+  DEFAULT_TITLE_PROMPT,
   defaultTree,
   newSessionParams as paramsFromSettings,
   normalizeParams,
@@ -69,6 +71,8 @@ interface AppState {
   auxWinDrag: string | null
   /** 小窗正被拖到会话区右边界（显示分屏预览） */
   auxDockHint: boolean
+  /** 正在用大模型生成会话名的会话（直到提示框关闭） */
+  naming: Record<string, boolean>
 }
 
 export const useApp = create<AppState>(() => ({
@@ -82,6 +86,7 @@ export const useApp = create<AppState>(() => ({
   auxExpanded: {},
   auxWinDrag: null,
   auxDockHint: false,
+  naming: {},
   streams: {},
   preview: null
 }))
@@ -492,6 +497,100 @@ export function makeSessionPermanent(id: string): void {
 export function renameSession(id: string, title: string): void {
   if (!title.trim()) return
   touchMeta(id, { title: title.trim() })
+}
+
+// ---------- 用大模型生成会话名 ----------
+/** 等待模型返回会话名的最长时间 */
+const TITLE_TIMEOUT_MS = 60_000
+
+/** 去掉模型回复中多余的部分：只取第一行，去掉「标题：」前缀、引号和句末标点 */
+export function cleanTitle(text: string): string {
+  let t =
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean) ?? ''
+  t = t.replace(/^(?:会话名|会话标题|标题|title)\s*[:：]\s*/i, '')
+  t = t.replace(/^[*#\s]+|[*\s]+$/g, '')
+  // 引号和句末标点可能交替出现（如「…」。），反复去掉直到不再变化
+  for (let prev = ''; prev !== t; ) {
+    prev = t
+    t = t
+      .replace(/^["'“”‘’「」『』《》【】]+|["'“”‘’「」『』《》【】]+$/g, '')
+      .replace(/[。．.！!？?，,；;：:、]+$/, '')
+      .trim()
+  }
+  return t.slice(0, 80)
+}
+
+/** 把会话中所有提问（不含回复和文件）发给设置中的模型，返回建议的会话名 */
+function requestTitle(sessionId: string): Promise<string> {
+  const { settings, sessions } = get()
+  const s = sessions[sessionId]
+  const questions = (s?.turns ?? []).map((t) => t.user.text.trim()).filter(Boolean)
+  if (!questions.length) return Promise.reject(new Error('这个会话中还没有文字提问。'))
+  const gen = settings.titleGen
+  const providerId = gen.providerId || s.params.providerId
+  const model = gen.providerId ? gen.model : s.params.model
+  const provider = settings.providers[providerId]
+  if (!provider) return Promise.reject(new Error(`未找到模型厂商：${providerId}`))
+  if (!provider.apiKey.trim()) {
+    return Promise.reject(new Error(`没有填写 ${provider.name} 的 API Key，请在 设置 → 模型api配置 中填写，或在 设置 → 会话 中换用其他模型。`))
+  }
+  const text = questions.map((q, i) => `【提问 ${i + 1}】\n${q}`).join('\n\n')
+  const requestId = newId()
+  return new Promise((resolve, reject) => {
+    let reply = ''
+    const finish = (err: Error | null): void => {
+      clearTimeout(timer)
+      off()
+      if (err) return reject(err)
+      const title = cleanTitle(reply)
+      if (title) resolve(title)
+      else reject(new Error('模型没有返回会话名。'))
+    }
+    const off = api.onChatEvent((e) => {
+      if (e.requestId !== requestId) return
+      if (e.type === 'delta') reply += e.text ?? ''
+      else if (e.type === 'error') finish(new Error(e.message))
+      else if (e.type === 'done') finish(e.aborted ? new Error('请求已中止。') : null)
+    })
+    const timer = setTimeout(() => {
+      void api.chatAbort(requestId)
+      finish(new Error(`模型超过 ${TITLE_TIMEOUT_MS / 1000} 秒没有返回，请稍后重试。`))
+    }, TITLE_TIMEOUT_MS)
+    api
+      .chatStart({
+        requestId,
+        sessionId,
+        provider,
+        // 只用模型本身，不带该会话的联网搜索等工具
+        params: { ...defaultParams(), providerId, model },
+        systemInstruction: gen.prompt.trim() || DEFAULT_TITLE_PROMPT,
+        history: [{ role: 'user', text }]
+      })
+      .catch((e) => finish(e as Error))
+  })
+}
+
+/** 用大模型给会话起名：完成后询问是否采用；失败或超时也提示。提示框关闭前不能再次生成 */
+export async function suggestTitle(sessionId: string): Promise<void> {
+  if (get().naming[sessionId]) return
+  set((st) => ({ naming: { ...st.naming, [sessionId]: true } }))
+  try {
+    const title = await requestTitle(sessionId)
+    const ok = await confirmDialog('生成会话名', `是否采用该会话名：${title}`, { okText: '是', cancelText: '否' })
+    // 等待期间会话被删除的不再改名
+    if (ok && get().tree.sessions.some((m) => m.id === sessionId)) renameSession(sessionId, title)
+  } catch (e) {
+    await alertDialog('生成会话名失败', (e as Error).message)
+  } finally {
+    set((st) => {
+      const naming = { ...st.naming }
+      delete naming[sessionId]
+      return { naming }
+    })
+  }
 }
 
 /** 返回文件夹及其所有子孙文件夹的 ID */
