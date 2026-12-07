@@ -139,6 +139,7 @@ export function registerIpc(): void {
   ipcMain.handle('files:pick', (e) => files.pickFiles(BrowserWindow.fromWebContents(e.sender)))
   ipcMain.handle('files:import', (_e, sessionId: string, pending: PendingFile[]) => files.importFiles(sessionId, pending))
   ipcMain.handle('files:delete', (_e, sessionId: string, ids: string[]) => files.deleteFiles(sessionId, ids))
+  ipcMain.handle('files:openPicked', (_e, path: string) => files.openPicked(path))
   ipcMain.handle('files:open', (_e, sessionId: string, id: string, name: string) => files.openFile(sessionId, id, name))
 
   ipcMain.handle('file:saveImage', async (e, name: string, variants: { ext: string; data: string }[]) => {

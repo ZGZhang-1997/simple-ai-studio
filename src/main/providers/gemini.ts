@@ -1,7 +1,7 @@
 import { net } from 'electron'
 import { effectiveThinkingLevel, PROVIDERS, thinkingSpec } from '@shared/providers'
 import type { ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
-import { prepareFiles } from './attachments'
+import { prepareSegments } from './attachments'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -112,12 +112,14 @@ export const geminiProvider: ChatProvider = {
     const contents = await Promise.all(
       req.history.map(async (h) => {
         if (h.role !== 'user' || !h.files?.length) return { role: h.role, parts: [{ text: h.text }] }
-        // 文件以内嵌数据发送，放在提问文字之前
-        const f = await prepareFiles(req.sessionId, 'gemini', h)
-        const parts: unknown[] = f.binaries.map(({ att, data }) => ({
-          inlineData: { mimeType: att.mimeType, data: data.toString('base64') }
-        }))
-        if (f.text || !parts.length) parts.push({ text: f.text })
+        // 文件按顺序以内嵌数据发送，提问文字在最后
+        const segments = await prepareSegments(req.sessionId, 'gemini', h)
+        const parts: unknown[] = segments.map((s) =>
+          s.type === 'text'
+            ? { text: s.text }
+            : { inlineData: { mimeType: s.att.mimeType, data: s.data.toString('base64') } }
+        )
+        if (!parts.length) parts.push({ text: '' })
         return { role: 'user', parts }
       })
     )

@@ -161,6 +161,11 @@ export default function Composer({
                 kind={f.kind}
                 warn={warnOf(f)}
                 onRemove={() => setFiles((prev) => prev.filter((x) => x.path !== f.path))}
+                onOpen={() =>
+                  void window.api
+                    .openPickedFile(f.path)
+                    .catch(() => alertDialog('无法打开文件', `「${f.name}」已被移动、删除或无法打开。`))
+                }
               />
             ))}
           </div>

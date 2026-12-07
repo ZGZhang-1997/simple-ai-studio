@@ -56,6 +56,9 @@ async function classify(path: string): Promise<PendingFile> {
   return { path, name, size: stat.size, mimeType: 'text/plain', kind: 'text' }
 }
 
+/** 选择过的文件路径：只允许打开这些（发送前预览） */
+const picked = new Set<string>()
+
 export async function pickFiles(win: BrowserWindow | null): Promise<{ files: PendingFile[]; errors: string[] }> {
   const opts: Electron.OpenDialogOptions = { title: '选择要发送的文件', properties: ['openFile', 'multiSelections'] }
   // 环境变量 SAS_TEST_PICK_FILES（以 | 分隔的路径）代替选择对话框，仅用于测试
@@ -71,6 +74,7 @@ export async function pickFiles(win: BrowserWindow | null): Promise<{ files: Pen
   for (const p of filePaths) {
     try {
       files.push(await classify(p))
+      picked.add(p)
     } catch (e) {
       errors.push((e as Error).message)
     }
@@ -112,6 +116,13 @@ export async function readAttachment(sessionId: string, id: string): Promise<Buf
 
 export async function deleteFiles(sessionId: string, ids: string[]): Promise<void> {
   for (const id of ids) await fs.rm(filePath(sessionId, id), { force: true })
+}
+
+/** 用系统默认程序打开选好、尚未发送的文件（原文件） */
+export async function openPicked(path: string): Promise<void> {
+  if (!picked.has(path)) throw new Error('只能打开选择过的文件')
+  const err = await shell.openPath(path)
+  if (err) throw new Error(err)
 }
 
 /** 用系统默认程序打开：先复制到临时文件夹并恢复原文件名 */

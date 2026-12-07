@@ -1328,6 +1328,10 @@ body.resizing .toc-resizer.active {
   padding-right: 0.6rem;
   cursor: pointer;
 }
+/* 待发送的文件：右侧是移除按钮 */
+.file-chip.clickable:has(.file-chip-remove) {
+  padding-right: 0.3rem;
+}
 .file-chip.clickable:hover {
   border-color: var(--border-strong);
   background: var(--bg-hover);

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PROVIDERS } from '@shared/providers'
 import type { Attachment, ChatHistoryItem, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { sessionFilesDir } from '../files'
-import { prepareFiles } from './attachments'
+import { prepareSegments } from './attachments'
 import { readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -59,17 +59,18 @@ async function uploadDocument(req: ChatRequest, att: Attachment, data: Buffer, s
 /** 提问的内容：有图片或文档时为分段的数组，否则为文字 */
 async function userContent(req: ChatRequest, h: ChatHistoryItem, signal: AbortSignal): Promise<unknown> {
   if (!h.files?.length) return h.text
-  const f = await prepareFiles(req.sessionId, 'deepseek', h)
-  if (!f.binaries.length) return f.text
+  const segments = await prepareSegments(req.sessionId, 'deepseek', h)
+  // 只有文字（文本文件）时仍按文字发送
+  if (segments.every((s) => s.type === 'text')) return segments.map((s) => s.text).join('\n\n')
   const parts: unknown[] = []
-  for (const { att, data } of f.binaries) {
-    if (att.kind === 'image') {
-      parts.push({ type: 'image_url', image_url: { url: `data:${att.mimeType};base64,${data.toString('base64')}` } })
+  for (const s of segments) {
+    if (s.type === 'text') parts.push({ type: 'text', text: s.text })
+    else if (s.att.kind === 'image') {
+      parts.push({ type: 'image_url', image_url: { url: `data:${s.att.mimeType};base64,${s.data.toString('base64')}` } })
     } else {
-      parts.push({ type: 'file', file_id: await uploadDocument(req, att, data, signal) })
+      parts.push({ type: 'file', file_id: await uploadDocument(req, s.att, s.data, signal) })
     }
   }
-  if (f.text) parts.push({ type: 'text', text: f.text })
   return parts
 }
 

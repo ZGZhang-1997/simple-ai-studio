@@ -292,6 +292,8 @@ export interface Api {
   /** 把选择的文件复制到会话的文件夹，返回保存后的文件信息 */
   importFiles(sessionId: string, files: PendingFile[]): Promise<Attachment[]>
   deleteFiles(sessionId: string, ids: string[]): Promise<void>
+  /** 用系统默认程序打开选好、尚未发送的文件（发送前预览） */
+  openPickedFile(path: string): Promise<void>
   /** 用系统默认程序打开已发送的文件 */
   openFile(sessionId: string, id: string, name: string): Promise<void>
   /** 窗口关闭前调用：渲染进程在回调中保存所有未写盘的数据 */

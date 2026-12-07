@@ -32,7 +32,7 @@ export default function FileChip({
   return (
     <span
       className={`file-chip${warn ? ' warn' : ''}${onOpen ? ' clickable' : ''}`}
-      title={warn ?? (onOpen ? `${name}（点击打开）` : name)}
+      title={warn ? `${warn}\n${name}` : onOpen ? `${name}（点击打开预览）` : name}
       onClick={(e) => {
         if (!onOpen) return
         e.stopPropagation()

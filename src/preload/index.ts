@@ -31,6 +31,7 @@ const api: Api = {
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   importFiles: (sessionId, files) => ipcRenderer.invoke('files:import', sessionId, files),
   deleteFiles: (sessionId, ids) => ipcRenderer.invoke('files:delete', sessionId, ids),
+  openPickedFile: (path) => ipcRenderer.invoke('files:openPicked', path),
   openFile: (sessionId, id, name) => ipcRenderer.invoke('files:open', sessionId, id, name),
   onFlushRequest: (cb) => {
     ipcRenderer.on('app:flush', async () => {

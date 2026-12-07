@@ -2,29 +2,41 @@ import { fileSupported, textFileBlock } from '@shared/attachments'
 import type { Attachment, ChatHistoryItem } from '@shared/types'
 import { readAttachment } from '../files'
 
-/** 一条提问附带的文件：文本文件和说明并入提问文字，其余文件按各厂商的格式另行发送 */
-export interface PreparedFiles {
-  /** 提问文字（前面加上文本文件的内容和无法发送的文件的说明） */
-  text: string
-  binaries: { att: Attachment; data: Buffer }[]
-}
+/** 一条提问的内容片段：文字，或按各厂商格式另行发送的文件（图片、PDF 等） */
+export type Segment = { type: 'text'; text: string } | { type: 'file'; att: Attachment; data: Buffer }
 
-export async function prepareFiles(
+/**
+ * 按文件的顺序（与发送框中从左到右的顺序一致）排列提问内容，提问文字放在最后：
+ *  - 文本文件：文件名 + 内容；
+ *  - 图片、PDF 等：先是一句「文件「名称」：」，紧接着是文件本身，模型据此对应文件名；
+ *  - 当前模型不支持或已丢失的文件：一句说明。
+ * 相邻的文字合并为一段。
+ */
+export async function prepareSegments(
   sessionId: string,
   providerId: string,
   item: ChatHistoryItem
-): Promise<PreparedFiles> {
-  const texts: string[] = []
-  const binaries: PreparedFiles['binaries'] = []
+): Promise<Segment[]> {
+  const out: Segment[] = []
+  const addText = (text: string): void => {
+    if (!text.trim()) return
+    const last = out[out.length - 1]
+    if (last?.type === 'text') last.text += `\n\n${text}`
+    else out.push({ type: 'text', text })
+  }
   for (const att of item.files ?? []) {
     if (!fileSupported(providerId, att)) {
-      texts.push(`[文件「${att.name}」：当前模型不支持此类文件，未发送]`)
+      addText(`[文件「${att.name}」：当前模型不支持此类文件，未发送]`)
       continue
     }
     const data = await readAttachment(sessionId, att.id)
-    if (!data) texts.push(`[文件「${att.name}」已丢失，未发送]`)
-    else if (att.kind === 'text') texts.push(textFileBlock(att.name, data.toString('utf8')))
-    else binaries.push({ att, data })
+    if (!data) addText(`[文件「${att.name}」已丢失，未发送]`)
+    else if (att.kind === 'text') addText(textFileBlock(att.name, data.toString('utf8')))
+    else {
+      addText(`文件「${att.name}」：`)
+      out.push({ type: 'file', att, data })
+    }
   }
-  return { text: [...texts, item.text].filter((t) => t.trim()).join('\n\n'), binaries }
+  addText(item.text)
+  return out
 }
