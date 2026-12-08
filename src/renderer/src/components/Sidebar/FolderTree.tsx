@@ -327,10 +327,12 @@ function FolderNode({
         {...handlers}
         onFocus={() => select({ kind: 'folder', id: folder.id })}
         onMouseDown={() => (wasSelected.current = useUi.getState().selected?.id === folder.id)}
-        // 第一下只选中，已选中时再点才展开或收起
-        onClick={() => {
-          if (wasSelected.current) toggleFolder(folder.id)
-          else select({ kind: 'folder', id: folder.id })
+        // 点小三角：选中并展开或收起；点其他位置：第一下只选中，已选中时再点才展开或收起
+        onClick={(e) => {
+          const chevron = e.currentTarget.querySelector('.tree-chevron')?.getBoundingClientRect()
+          const onChevron = !!chevron && e.clientX >= chevron.left - 4 && e.clientX <= chevron.right + 2
+          if (onChevron || wasSelected.current) toggleFolder(folder.id)
+          if (!wasSelected.current) select({ kind: 'folder', id: folder.id })
           wasSelected.current = true
         }}
         onContextMenu={onMenu}
