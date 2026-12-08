@@ -1,14 +1,88 @@
-import { Download, FolderOpen, Upload } from 'lucide-react'
+import { useState } from 'react'
+import { ClipboardPaste, Download, FolderOpen, Upload } from 'lucide-react'
 import type { TrashRetention } from '@shared/types'
+import { parseAiStudioMarkdown } from '@shared/aiStudioImport'
 import {
   expiredTrash,
   flushAll,
+  importChat,
+  openTab,
   purgeExpiredTrash,
   RETENTION_OPTIONS,
   updateSettings,
   useApp
 } from '../../store/appStore'
-import { alertDialog, confirmDialog, showToast } from '../../store/uiStore'
+import { alertDialog, confirmDialog, showToast, useUi } from '../../store/uiStore'
+
+/** 粘贴 Google AI Studio 中「Copy as markdown」复制的会话并导入 */
+function AiStudioImport(): React.JSX.Element {
+  const [text, setText] = useState('')
+  const [done, setDone] = useState<{ id: string; title: string; turns: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (): Promise<void> => {
+    const chat = parseAiStudioMarkdown(text)
+    if (!chat) {
+      await alertDialog(
+        '无法导入',
+        '没有识别到会话内容。请粘贴在 Google AI Studio 中用「Copy as markdown」复制的整段会话（其中包含「## You」和「## AI Studio」）。'
+      )
+      return
+    }
+    setBusy(true)
+    try {
+      const id = await importChat(chat)
+      setDone({ id, title: chat.title, turns: chat.turns.length })
+      setText('')
+    } catch (e) {
+      await alertDialog('导入失败', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="card-title">从 Google AI Studio 导入会话</div>
+      <div className="field">
+        <textarea
+          className="input import-text"
+          placeholder="在 Google AI Studio 中打开会话，用「Copy as markdown」复制整段会话，粘贴到这里"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            if (e.target.value) setDone(null)
+          }}
+          spellCheck={false}
+        />
+        <div className="field-hint">
+          导入的会话放在「未分类」中。复制的内容只有提问和回答，思考过程、所用模型和联网搜索的来源不会导入。
+        </div>
+      </div>
+      <div className="row-actions">
+        <button className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void run()}>
+          <ClipboardPaste size="1em" /> 导入
+        </button>
+        {done && (
+          <>
+            <span className="import-done">
+              已导入「{done.title}」，共 {done.turns} 轮对话
+            </span>
+            <button
+              className="btn"
+              onClick={() => {
+                useUi.getState().closeSettings()
+                void openTab(done.id)
+              }}
+            >
+              打开
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export default function DataSettings(): React.JSX.Element {
   const dataDir = useApp((s) => s.dataDir)
@@ -83,6 +157,8 @@ export default function DataSettings(): React.JSX.Element {
         </div>
         <div className="field-hint">备份文件不包含 API Key 和随提问发送的文件。</div>
       </div>
+
+      <AiStudioImport />
 
       <div className="card">
         <div className="card-title">回收站</div>

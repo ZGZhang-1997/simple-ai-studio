@@ -1962,6 +1962,18 @@ body.resizing .toc-resizer.active {
   align-self: flex-start;
   min-width: 16rem;
 }
+/* 粘贴 Google AI Studio 会话的文本框 */
+.import-text {
+  min-height: 7rem;
+  max-height: 20rem;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+.import-done {
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
 .title-prompt {
   min-height: 5.5rem;
   resize: vertical;

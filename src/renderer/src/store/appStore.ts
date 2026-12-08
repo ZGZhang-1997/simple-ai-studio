@@ -33,6 +33,7 @@ import {
   type Tree,
   type Turn
 } from '@shared/types'
+import type { ImportedChat } from '@shared/aiStudioImport'
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
@@ -454,6 +455,32 @@ export async function createSession(folderId: string = UNCATEGORIZED_ID, tempora
   expandFolder(folderId)
   await api.saveSession(data)
   await openTab(id)
+  return id
+}
+
+/** 导入的回答显示的模型名（复制的内容中没有所用模型） */
+export const IMPORTED_MODEL_LABEL = 'Google AI Studio'
+
+/** 导入从 Google AI Studio 复制的会话，放入「未分类」（不打开标签页）；返回新会话的 ID */
+export async function importChat(chat: ImportedChat): Promise<string> {
+  const id = newId()
+  const now = Date.now()
+  const data: SessionData = {
+    id,
+    params: newSessionParams(get().settings),
+    turns: chat.turns.map((t) => ({
+      id: newId(),
+      user: { text: t.user, createdAt: now },
+      model: t.model
+        ? { text: t.model, modelId: IMPORTED_MODEL_LABEL, status: 'done', finishedAt: now }
+        : // 没有回答的提问
+          { text: '', modelId: IMPORTED_MODEL_LABEL, status: 'stopped' }
+    }))
+  }
+  await api.saveSession(data)
+  const meta: SessionMeta = { id, title: chat.title, folderId: UNCATEGORIZED_ID, createdAt: now, updatedAt: now }
+  updateTree((t) => ({ ...t, sessions: [...t.sessions, meta] }))
+  expandFolder(UNCATEGORIZED_ID)
   return id
 }
 
