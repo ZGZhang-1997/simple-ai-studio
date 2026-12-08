@@ -57,6 +57,13 @@
   --hl-title: #8250df;
   --hl-attr: #0550ae;
   --hl-built: #953800;
+  /* 侧边栏文件夹图标：第一层至第五层，第六层及更深 */
+  --folder-1: #113582;
+  --folder-2: #821214;
+  --folder-3: #10825a;
+  --folder-4: #671082;
+  --folder-5: #798210;
+  --folder-6: #828282;
 }
 
 [data-theme='dark'] {
@@ -92,6 +99,13 @@
   --hl-title: #d2a8ff;
   --hl-attr: #79c0ff;
   --hl-built: #ffa657;
+  /* 侧边栏文件夹图标：亮色主题那一套调亮，同色相 */
+  --folder-1: #4a73d6;
+  --folder-2: #d9474a;
+  --folder-3: #22a577;
+  --folder-4: #b05cd1;
+  --folder-5: #a2ad25;
+  --folder-6: #9a9a9a;
 }
 
 * {

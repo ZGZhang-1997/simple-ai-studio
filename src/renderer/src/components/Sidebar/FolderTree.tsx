@@ -136,9 +136,8 @@ const indentStyle = (depth: number): React.CSSProperties => ({ paddingLeft: `${0
 /** 行的缩进：子项的背景和选中框从上级层级线的右侧开始，内容位置与 indentStyle 相同 */
 const rowStyle = (depth: number): React.CSSProperties =>
   depth === 0 ? { paddingLeft: '0.5rem' } : { marginLeft: `${depth * 0.9 + 0.2}rem`, paddingLeft: '0.3rem' }
-/** 文件夹图标按层级着色：第一层至第五层各一种颜色，第六层及更深统一为灰色 */
-const FOLDER_COLORS = ['#821214', '#671082', '#113582', '#10825A', '#798210']
-const folderColor = (depth: number): string => FOLDER_COLORS[depth] ?? '#828282'
+/** 文件夹图标按层级着色（颜色在 theme.css 中按主题定义）：第一层至第五层各一种，第六层及更深统一为灰色 */
+const folderColor = (depth: number): React.CSSProperties => ({ color: `var(--folder-${Math.min(depth + 1, 6)})` })
 /** 层级线的位置：对齐文件夹行的箭头 */
 const guideStyle = (depth: number): React.CSSProperties =>
   ({ '--guide-x': `${0.5 + depth * 0.9}rem` }) as React.CSSProperties
@@ -347,9 +346,9 @@ function FolderNode({
         {isUncat ? (
           <Inbox className="tree-icon" size="1em" />
         ) : collapsed ? (
-          <FolderIcon className="tree-icon folder" size="1em" color={folderColor(depth)} />
+          <FolderIcon className="tree-icon folder" size="1em" style={folderColor(depth)} />
         ) : (
-          <FolderOpen className="tree-icon folder" size="1em" color={folderColor(depth)} />
+          <FolderOpen className="tree-icon folder" size="1em" style={folderColor(depth)} />
         )}
         {renaming ? (
           <RenameInput
