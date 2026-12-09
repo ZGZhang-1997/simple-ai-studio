@@ -62,6 +62,11 @@ const api: Api = {
   },
   platform:
     process.argv.find((a) => a.startsWith('--sas-platform='))?.slice('--sas-platform='.length) ?? process.platform,
+  onFullScreen: (cb) => {
+    const listener = (_e: IpcRendererEvent, full: boolean): void => cb(full)
+    ipcRenderer.on('win:fullscreen', listener)
+    return () => ipcRenderer.removeListener('win:fullscreen', listener)
+  },
   onAppMenu: (cb) => {
     const listener = (_e: IpcRendererEvent, cmd: AppMenuCommand): void => cb(cmd)
     ipcRenderer.on('app:menu', listener)

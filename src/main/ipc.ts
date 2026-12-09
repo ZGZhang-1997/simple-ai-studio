@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import { dirname, extname, join } from 'node:path'
 import type { MainDiagramKind } from '@shared/diagrams'
 import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
+import { macLightsPosition } from '@shared/platform'
 import type {
   Attachment,
   ChatEvent,
@@ -185,10 +186,10 @@ export function registerIpc(): void {
     nativeTheme.themeSource = mode
   })
   ipcMain.handle('titlebar:set', (e, opts: { fontSize: number; dark: boolean }) => {
-    // macOS 没有叠加的系统窗口按钮
-    if (process.platform !== 'darwin') {
-      BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay(titleBarOverlay(opts.fontSize, opts.dark))
-    }
+    const win = BrowserWindow.fromWebContents(e.sender)
+    // macOS：红黄绿按钮随字号（第一行的高度）重新上下居中
+    if (process.platform === 'darwin') win?.setWindowButtonPosition(macLightsPosition(opts.fontSize))
+    else win?.setTitleBarOverlay(titleBarOverlay(opts.fontSize, opts.dark))
   })
   ipcMain.handle('data:open', () => shell.openPath(storage.getDataDir()))
   ipcMain.handle('shell:openExternal', (_e, url: string) => {

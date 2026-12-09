@@ -7,11 +7,11 @@ import App from './App'
 import AuxWindowApp from './AuxWindowApp'
 import { AUX_WINDOW, init } from './store/appStore'
 import { IS_MAC } from './lib/platform'
-import { MAC_BAR_H } from '@shared/platform'
+import { MAC_LIGHTS_W } from '@shared/platform'
 
 if (IS_MAC) {
   document.documentElement.classList.add('mac')
-  document.documentElement.style.setProperty('--mac-bar-h', `${MAC_BAR_H}px`)
+  document.documentElement.style.setProperty('--mac-lights-w', `${MAC_LIGHTS_W}px`)
 }
 
 // 小窗（独立的辅助窗口）只显示主窗口推送的内容，不读取和保存数据

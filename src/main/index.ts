@@ -6,7 +6,7 @@ import { handlePreviewProtocol, PREVIEW_SCHEME, registerPreviewScheme } from './
 import { setupPaths } from './paths'
 import { setupMacMenu } from './macMenu'
 import { IS_MAC, platformArgs } from './platform'
-import { MAC_TRAFFIC_LIGHTS } from '../shared/platform'
+import { macLightsPosition } from '../shared/platform'
 import * as storage from './storage'
 
 const APP_NAME = 'Simple AI Studio'
@@ -55,10 +55,10 @@ async function createWindow(): Promise<void> {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1c1f' : '#ffffff',
     autoHideMenuBar: true,
     // 隐藏系统标题栏。Windows：系统窗口按钮叠加到标签栏所在的一行；
-    // macOS：红黄绿按钮放在页面顶部单独的一条中（与菜单同一条）
+    // macOS：红黄绿按钮在窗口左上角，与标签栏同一行（页面为它们让出位置）
     titleBarStyle: 'hidden',
     ...(IS_MAC
-      ? { trafficLightPosition: MAC_TRAFFIC_LIGHTS }
+      ? { trafficLightPosition: macLightsPosition(settings.appearance.fontSize) }
       : { titleBarOverlay: titleBarOverlay(settings.appearance.fontSize, nativeTheme.shouldUseDarkColors) }),
     // 打包后使用 exe 自带图标；开发模式下指定图标文件
     ...(app.isPackaged ? {} : { icon: join(__dirname, '../../build/icon.png') }),
@@ -77,6 +77,9 @@ async function createWindow(): Promise<void> {
     win.removeMenu()
   }
   setupAuxWindow(win)
+  // 全屏时 macOS 隐藏红黄绿按钮，页面不再为它们让出位置
+  win.on('enter-full-screen', () => win.webContents.send('win:fullscreen', true))
+  win.on('leave-full-screen', () => win.webContents.send('win:fullscreen', false))
   if (state.maximized) win.maximize()
   // 非整数缩放（如 125%）下系统返回的尺寸与设定值有取整误差，若每次都保存会逐次累加，
   // 因此记录启动后的实际尺寸：用户没有调整过大小时，关闭时仍保存原来的数值

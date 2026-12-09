@@ -18,6 +18,7 @@ import {
 } from '../../store/appStore'
 import { UNCATEGORIZED_ID } from '@shared/types'
 import { useUi } from '../../store/uiStore'
+import { useMacLights } from '../../lib/platform'
 import FolderTree from './FolderTree'
 
 export default function Sidebar(): React.JSX.Element {
@@ -95,14 +96,18 @@ export function SidebarRail(): React.JSX.Element {
   const openSettings = useUi((s) => s.openSettings)
   const openTrash = useUi((s) => s.openTrash)
   const trashCount = useApp((s) => s.tree.trash.length)
+  // macOS：第一行被红黄绿按钮占用，「显示侧边栏」下移到下一组的最前
+  const lights = useMacLights()
+  const showSidebar = (
+    <button className="icon-btn rail-btn" title="显示侧边栏" onClick={() => setSidebarCollapsed(false)}>
+      <PanelLeftOpen size="1.15em" />
+    </button>
+  )
   return (
     <>
-      <div className="rail-head">
-        <button className="icon-btn rail-btn" title="显示侧边栏" onClick={() => setSidebarCollapsed(false)}>
-          <PanelLeftOpen size="1.15em" />
-        </button>
-      </div>
+      <div className="rail-head">{!lights && showSidebar}</div>
       <div className="rail-group">
+        {lights && showSidebar}
         <button className="icon-btn rail-btn" title="新建会话" onClick={() => void createSession()}>
           <MessageSquarePlus size="1.15em" />
         </button>

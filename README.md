@@ -59,7 +59,7 @@ npm run typecheck  # 类型检查
 npm run dist       # 打包 Windows 免安装压缩包 → dist/Simple-AI-Studio-<版本>.zip
 ```
 
-macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*` 标签后，在 Mac 主机上执行 `scripts/pack-mac.mjs` 生成 Apple 芯片和 Intel 芯片两个压缩包，用 `scripts/smoke-mac.mjs` 启动测试后上传到同名 Release。在 Windows 上开发时，可用环境变量 `SAS_PLATFORM=darwin` 运行 `npm run dev`，查看 macOS 的界面（顶部一条、⌘ 快捷键）。
+macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*` 标签后，在 Mac 主机上执行 `scripts/pack-mac.mjs` 生成 Apple 芯片和 Intel 芯片两个压缩包，用 `scripts/smoke-mac.mjs` 启动测试后上传到同名 Release。在 Windows 上开发时，可用环境变量 `SAS_PLATFORM=darwin` 运行 `npm run dev`，查看 macOS 的界面（红黄绿按钮的位置、⌘ 快捷键）。
 
 若 Electron 下载缓慢，可先设置镜像：`set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
 
@@ -83,7 +83,7 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
 
 - **获取**：在 Releases 下载 `Simple-AI-Studio-<版本>-mac-arm64.zip`（Apple 芯片，M1 及以后）或 `-mac-x64.zip`（Intel 芯片），解压后把 `Simple AI Studio.app` 拖到「应用程序」文件夹。
 - **第一次打开**：程序没有 Apple 开发者签名（只有临时签名），系统会提示无法验证开发者：点「完成」，再到「系统设置 → 隐私与安全性」中点「仍要打开」。若提示「已损坏」，在终端执行 `xattr -dr com.apple.quarantine "/Applications/Simple AI Studio.app"`。
-- **界面**：窗口顶部单独一条，放系统的红黄绿按钮，可拖动窗口。菜单在屏幕顶部的菜单栏中：「Simple AI Studio」（关于、设置 ⌘,、隐藏、退出）、「编辑」（撤销、重做、剪切、拷贝、粘贴、全选）、「窗口」（最小化、缩放、全屏幕）。发送为 ⌘+Enter。关闭窗口即退出程序。
+- **界面**：系统的红黄绿按钮在左侧边栏第一行、「Simple AI Studio」标题的左边；收起侧边栏后，「显示侧边栏」按钮下移一格，标签页右移让出按钮的位置；全屏时不显示红黄绿按钮，布局与 Windows 版相同。菜单在屏幕顶部的菜单栏中：「Simple AI Studio」（关于、设置 ⌘,、隐藏、退出）、「编辑」（撤销、重做、剪切、拷贝、粘贴、全选）、「窗口」（最小化、缩放、全屏幕）。发送为 ⌘+Enter。关闭窗口即退出程序。
 - **数据**：在 `~/Library/Application Support/Simple AI Studio` 中，与程序分开（程序包内不可写）。结构与 Windows 版的 `UserData` 相同。换电脑时用 设置 → 数据 中的「导出备份」「导入备份」。
 - **API Key**：保存在钥匙串中。临时签名的程序每次更新后签名都会变化，系统可能询问是否允许访问钥匙串，点「始终允许」；无法读取时重新填写即可。
 - **更新**：退出程序，用新版的 `Simple AI Studio.app` 替换旧版，数据不受影响。

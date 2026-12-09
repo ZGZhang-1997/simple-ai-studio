@@ -42,6 +42,8 @@ interface UiState {
   menu: { x: number; y: number; items: MenuItem[] } | null
   toast: { text: string; id: number } | null
   settingsOpen: boolean
+  /** 窗口是否全屏（macOS 全屏时没有红黄绿按钮） */
+  fullScreen: boolean
   settingsPage: string
   /** 设置 → 模型api配置 中选中的厂商；null 表示 lastParams 中的厂商 */
   settingsProvider: string | null
@@ -63,6 +65,7 @@ export const useUi = create<UiState>((set) => ({
   menu: null,
   toast: null,
   settingsOpen: false,
+  fullScreen: false,
   settingsPage: 'provider',
   settingsProvider: null,
   renamingId: null,

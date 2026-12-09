@@ -1,5 +1,5 @@
 // macOS 版的启动测试（GitHub Actions 中在打包后运行）：启动程序，检查
-//   页面加载、顶部放红黄绿按钮的一条、⌘ 快捷键、数据目录、各图表引擎（含 Typst 原生模块）。
+//   页面加载、为红黄绿按钮让出位置（展开、收起侧边栏、全屏）、⌘ 快捷键、数据目录、各图表引擎（含 Typst 原生模块）。
 // 截图保存在 .smoke/ 中，随打包结果一起上传，便于查看红黄绿按钮的位置。
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -65,8 +65,8 @@ async function run(arch, port) {
     for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.app')`)); i++) await sleep(500)
     check(`${arch}: 页面加载`, await ev(`!!document.querySelector('.app')`))
     check(`${arch}: platform`, (await ev(`window.api.platform`)) === 'darwin')
-    const bar = await ev(`(()=>{const b=document.querySelector('.mac-bar');return b ? b.getBoundingClientRect().height + ':' + b.childElementCount : 'none'})()`)
-    check(`${arch}: 顶部一条（无菜单）`, bar === '30:0', String(bar))
+    const pad = await ev(`getComputedStyle(document.querySelector('.sidebar-head')).paddingLeft`)
+    check(`${arch}: 标题左侧为红黄绿按钮让出位置`, pad === '76px', String(pad))
     const shown = await ev(`window.api.getInitialState().then(s=>s.dataDir)`)
     check(`${arch}: 数据目录`, shown === join(dataDir, 'data') && existsSync(join(dataDir, 'data')), String(shown))
     // 新建会话，检查发送框中的快捷键提示
@@ -91,11 +91,40 @@ async function run(arch, port) {
       writeFileSync(join(out, `page-${arch}.png`), Buffer.from(shot.data, 'base64'))
     }
     // 整个屏幕（含系统绘制的红黄绿按钮）；没有屏幕录制权限时跳过
-    try {
-      execFileSync('screencapture', ['-x', join(out, `screen-${arch}.png`)], { timeout: 15000 })
-    } catch (e) {
-      console.log(`（截屏失败，跳过：${e.message}）`)
+    const screen = (name) => {
+      try {
+        execFileSync('screencapture', ['-x', join(out, `screen-${arch}-${name}.png`)], { timeout: 15000 })
+      } catch (e) {
+        console.log(`（截屏失败，跳过：${e.message}）`)
+      }
     }
+    screen('expanded')
+    // 收起侧边栏：「显示侧边栏」下移，标签栏右移
+    await ev(`document.querySelector('.sidebar-toggle').click()`)
+    await sleep(800)
+    const rail = await ev(
+      `JSON.stringify({head:document.querySelector('.rail-head').childElementCount, tab:Math.round(document.querySelector('.tabs-scroll').getBoundingClientRect().left)})`
+    )
+    check(`${arch}: 收起侧边栏`, rail === '{"head":0,"tab":76}', String(rail))
+    screen('collapsed')
+    // 全屏：红黄绿按钮隐藏，恢复原来的布局
+    await send('Runtime.evaluate', { expression: 'document.documentElement.requestFullscreen()', userGesture: true, awaitPromise: true })
+    let full = false
+    for (let i = 0; i < 20 && !full; i++) {
+      await sleep(500)
+      full = await ev(`document.documentElement.classList.contains('fullscreen')`)
+    }
+    check(`${arch}: 全屏`, full && (await ev(`document.querySelector('.rail-head').childElementCount`)) === 1)
+    screen('fullscreen')
+    await ev('document.exitFullscreen()')
+    let left = false
+    for (let i = 0; i < 20 && !left; i++) {
+      await sleep(500)
+      left = !(await ev(`document.documentElement.classList.contains('fullscreen')`))
+    }
+    check(`${arch}: 退出全屏`, left)
+    await sleep(1000)
+    screen('after-fullscreen')
     ws.close()
   } finally {
     // 等程序完全退出（单实例锁释放）后再启动下一个

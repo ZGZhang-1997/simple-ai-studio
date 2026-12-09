@@ -2241,22 +2241,15 @@ html.mac {
   --font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
   --mono: 'SF Mono', Menlo, Monaco, 'Courier New', monospace;
 }
-/* 顶部一条：左端是系统绘制的红黄绿按钮；整条可拖动窗口 */
-.mac-bar {
-  height: var(--mac-bar-h);
-  background: var(--bg-tabbar);
-  border-bottom: 1px solid var(--border);
-  -webkit-app-region: drag;
-  user-select: none;
+/* 红黄绿按钮（系统绘制）在窗口左上角，与标签栏同一行：第一行为它们让出位置。
+   侧边栏展开时让在标题左侧；收起时窄栏太窄，标签栏再右移。全屏时按钮隐藏，不让 */
+html.mac:not(.fullscreen) .sidebar-head {
+  padding-left: var(--mac-lights-w);
 }
-html.mac .app {
-  height: calc(100% - var(--mac-bar-h));
+html.mac:not(.fullscreen) .sidebar-rail ~ .main .tabbar {
+  padding-left: max(0px, calc(var(--mac-lights-w) - 3rem));
 }
 /* 没有叠加在标签栏右侧的系统窗口按钮 */
 html.mac .tabbar {
   padding-right: 0;
-}
-/* 设置、回收站、提示框打开时，顶部这一条仍可拖动窗口 */
-html.mac .overlay {
-  top: var(--mac-bar-h);
 }

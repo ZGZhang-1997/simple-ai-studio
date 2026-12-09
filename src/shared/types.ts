@@ -403,6 +403,8 @@ export interface Api {
   onFlushRequest(cb: () => Promise<void>): void
   /** 页面按哪个系统显示：'darwin' 为 macOS */
   platform: string
+  /** 窗口进入或退出全屏 */
+  onFullScreen(cb: (full: boolean) => void): () => void
   /** 接收应用菜单发来的命令（如 macOS 菜单中的「设置…」） */
   onAppMenu(cb: (cmd: AppMenuCommand) => void): () => void
 }
