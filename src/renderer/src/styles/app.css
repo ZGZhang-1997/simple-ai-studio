@@ -1309,7 +1309,8 @@ body.resizing .toc-resizer.active {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-box);
   background: var(--bg-input);
-  padding: 0.45rem 0.5rem 0.35rem 0.75rem;
+  /* 右边距与下边距相同，发送键到右、下边框的距离相等 */
+  padding: 0.45rem 0.35rem 0.35rem 0.75rem;
   transition: border-color 0.15s;
 }
 .composer-box:focus-within {
@@ -1334,7 +1335,8 @@ body.resizing .toc-resizer.active {
   align-items: center;
   gap: 0.35rem;
   margin-top: 0.25rem;
-  margin-left: -0.35rem;
+  /* 添加文件按钮到左边框的距离与到下边框的相同（0.75 - 0.225 = 按钮比发送键矮一半的 0.175 + 下边距 0.35） */
+  margin-left: -0.225rem;
   flex-wrap: wrap;
 }
 .chip-select,
@@ -1555,7 +1557,8 @@ body.resizing .toc-resizer.active {
   height: 2.2rem;
   padding: 0 0.7rem;
   border: none;
-  border-radius: var(--radius);
+  /* 与发送框的圆角同心：发送框内侧圆角（减去边框）再减去到边框的距离 */
+  border-radius: calc(var(--radius-box) - 1px - 0.35rem);
   font-size: 0.85rem;
   font-weight: 500;
   white-space: nowrap;
