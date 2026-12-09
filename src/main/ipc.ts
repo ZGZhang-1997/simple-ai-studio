@@ -48,7 +48,11 @@ export function titleBarOverlay(fontSize: number, dark: boolean): Electron.Title
 function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
   if (/ERR_PROXY_CONNECTION_FAILED/.test(msg)) return `代理连接失败，请检查 设置 → 网络环境。(${msg})`
-  if (/ERR_CONNECTION_(TIMED_OUT|RESET|CLOSED|REFUSED)|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(msg)) {
+  if (
+    /ERR_CONNECTION_(TIMED_OUT|RESET|CLOSED|REFUSED)|ERR_TIMED_OUT|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(
+      msg
+    )
+  ) {
     return `网络连接失败，请检查网络或代理设置。(${msg})`
   }
   return msg
@@ -139,7 +143,9 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('files:pick', (e) => files.pickFiles(BrowserWindow.fromWebContents(e.sender)))
-  ipcMain.handle('files:import', (_e, sessionId: string, pending: PendingFile[]) => files.importFiles(sessionId, pending))
+  ipcMain.handle('files:import', (_e, sessionId: string, pending: PendingFile[]) =>
+    files.importFiles(sessionId, pending)
+  )
   ipcMain.handle('files:delete', (_e, sessionId: string, ids: string[]) => files.deleteFiles(sessionId, ids))
   ipcMain.handle('files:openPicked', (_e, path: string) => files.openPicked(path))
   ipcMain.handle('files:open', (_e, sessionId: string, id: string, name: string) => files.openFile(sessionId, id, name))
@@ -179,7 +185,10 @@ export function registerIpc(): void {
     nativeTheme.themeSource = mode
   })
   ipcMain.handle('titlebar:set', (e, opts: { fontSize: number; dark: boolean }) => {
-    BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay(titleBarOverlay(opts.fontSize, opts.dark))
+    // macOS 没有叠加的系统窗口按钮
+    if (process.platform !== 'darwin') {
+      BrowserWindow.fromWebContents(e.sender)?.setTitleBarOverlay(titleBarOverlay(opts.fontSize, opts.dark))
+    }
   })
   ipcMain.handle('data:open', () => shell.openPath(storage.getDataDir()))
   ipcMain.handle('shell:openExternal', (_e, url: string) => {

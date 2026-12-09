@@ -5,3 +5,5 @@ dev-data/
 UserData/
 .pack/
 *.log
+.pack-mac/
+.smoke/

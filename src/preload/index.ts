@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Api, AuxWindowAction, AuxWindowData, ChatEvent } from '../shared/types'
+import type { AppMenuCommand } from '../shared/platform'
 
 const api: Api = {
   getInitialState: () => ipcRenderer.invoke('state:get'),
@@ -58,6 +59,14 @@ const api: Api = {
         ipcRenderer.send('app:flushed')
       }
     })
+  },
+  platform:
+    process.argv.find((a) => a.startsWith('--sas-platform='))?.slice('--sas-platform='.length) ?? process.platform,
+  macMenu: (action) => ipcRenderer.send('mac:menu', action),
+  onAppMenu: (cb) => {
+    const listener = (_e: IpcRendererEvent, cmd: AppMenuCommand): void => cb(cmd)
+    ipcRenderer.on('app:menu', listener)
+    return () => ipcRenderer.removeListener('app:menu', listener)
   }
 }
 

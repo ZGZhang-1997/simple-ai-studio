@@ -5,14 +5,16 @@ import { dirname, join } from 'node:path'
 const APP_NAME = 'Simple AI Studio'
 
 /**
- * 便携版：所有数据（会话、设置、备份、浏览器缓存）都放在程序所在文件夹的 UserData 下，
+ * Windows 便携版：所有数据（会话、设置、备份、浏览器缓存）都放在程序所在文件夹的 UserData 下，
  * 不使用 %APPDATA%。发布的压缩包不含 UserData，解压覆盖旧文件夹即可更新且不丢数据。
- *   - 打包后：<exe 所在文件夹>\UserData
+ *   - 打包后（Windows）：<exe 所在文件夹>\UserData
+ *   - 打包后（macOS）：~/Library/Application Support/Simple AI Studio（程序包内不可写，更新时整个替换）
  *   - 开发时：<项目>\dev-data
  *   - 环境变量 SAS_USER_DATA 可指定其他目录（仅用于测试）
  */
 function resolveUserData(): string {
   if (process.env['SAS_USER_DATA']) return process.env['SAS_USER_DATA']
+  if (app.isPackaged && process.platform === 'darwin') return join(app.getPath('appData'), APP_NAME)
   if (app.isPackaged) return join(dirname(process.execPath), 'UserData')
   return join(app.getAppPath(), 'dev-data')
 }
@@ -34,6 +36,6 @@ export function setupPaths(): boolean {
     return false
   }
   app.setPath('userData', dir)
-  app.setAppUserModelId('com.simpleaistudio.app')
+  if (process.platform === 'win32') app.setAppUserModelId('com.simpleaistudio.app')
   return true
 }

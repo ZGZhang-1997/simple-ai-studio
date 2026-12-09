@@ -1,6 +1,6 @@
 # Simple AI Studio
 
-简洁、轻量的大模型聊天桌面程序（Electron + React + TypeScript）。目前支持 Google Gemini 和 DeepSeek。
+简洁、轻量的大模型聊天桌面程序（Electron + React + TypeScript），有 Windows 和 macOS 版。目前支持 Google Gemini 和 DeepSeek。
 
 ## 功能
 
@@ -16,7 +16,7 @@
 - **删除与回收站**：单击选中会话或文件夹后按 Del（或右键删除）移入回收站，文件夹连同子文件夹和会话一起删除；左下角「回收站」可还原到原位置、彻底删除或清空。保存时间在 设置 → 数据 中调整，默认三个月。
 - **浏览器式标签页**：打开的会话横排在顶部，可拖动排序、中键关闭；重启后自动恢复。在左侧目录中单击会话为预览打开（标签标题为斜体），再单击别的会话时预览的标签自动关闭；双击会话（或在目录中按 Enter）则固定打开并把光标移到输入框。预览中的会话在点进输入框或打字、开始生成、双击其标签后转为固定，不再自动关闭；预览的标签连续显示 30 秒也会转为固定（不把光标移到输入框）。关闭没有任何对话的会话时直接删除，不进回收站。
 - **对话**：提问与回复都左对齐；回复流式显示，并渲染 Markdown（代码高亮、表格、KaTeX 公式），提问保持原文。
-  - Ctrl+Enter 发送，Enter 换行；
+  - Ctrl+Enter（macOS 为 ⌘+Enter）发送，Enter 换行；
   - 新一轮开始生成时，之前的轮次自动收起，只显示提问（过长时省略）和「展开」按钮；
   - 打开历史会话时，所有轮次默认收起。
   - 顶栏正中显示会话名（新会话统一叫「新会话」，可点旁边的笔形按钮重命名，或点再右边的魔法棒按钮用大模型生成会话名）；左端是「显示目录 / 隐藏目录」，右端依次是「共 N 轮对话」和「全部收起 / 全部展开」（临时会话再加「转为正式会话」）；「全部收起 / 全部展开」作用于所有轮次。
@@ -56,14 +56,16 @@
 npm install
 npm run dev        # 开发模式（热更新，F12 打开开发者工具；正式版中 F12 不起作用）
 npm run typecheck  # 类型检查
-npm run dist       # 打包免安装压缩包 → dist/Simple-AI-Studio-<版本>.zip
+npm run dist       # 打包 Windows 免安装压缩包 → dist/Simple-AI-Studio-<版本>.zip
 ```
+
+macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*` 标签后，在 Mac 主机上执行 `scripts/pack-mac.mjs` 生成 Apple 芯片和 Intel 芯片两个压缩包，用 `scripts/smoke-mac.mjs` 启动测试后上传到同名 Release。在 Windows 上开发时，可用环境变量 `SAS_PLATFORM=darwin` 运行 `npm run dev`，查看 macOS 的界面（顶部一条、⌘ 快捷键）。
 
 若 Electron 下载缓慢，可先设置镜像：`set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
 
 开发模式的数据保存在项目的 `dev-data/`，与正式使用的数据互不影响；也可用环境变量 `SAS_USER_DATA=<目录>` 指定其他目录。
 
-## 使用与更新（免安装）
+## 使用与更新（Windows，免安装）
 
 - **获取**：在 [Releases](https://github.com/ZGZhang-1997/simple-ai-studio/releases) 下载 `Simple-AI-Studio-<版本>.zip`（Windows x64）；也可以按上面「开发」一节执行 `npm install` 和 `npm run dist`，在 `dist/` 中得到同样的压缩包。
 - **使用**：解压 zip 得到 `Simple AI Studio` 文件夹，双击其中的 `Simple AI Studio.exe`。文件夹须放在可写的位置（不要放在 Program Files）。
@@ -74,8 +76,17 @@ npm run dist       # 打包免安装压缩包 → dist/Simple-AI-Studio-<版本>
   - `UserData\backups\`：迁移或导入前的自动备份；其余为浏览器内核的缓存和配置
 - **API Key**：由 Windows 按当前用户加密（DPAPI），换电脑或换 Windows 用户后需重新填写，会话不受影响。只保存密文：加密失败时提示「密钥加密失败」且不保存该 Key；解密失败时保留原密文，直到填写新的 Key。
 - **更新**：关闭程序，把新版 zip 解压到旧文件夹的上一级并选择替换。压缩包不含 `UserData`，数据不会丢失。**不要先删除旧文件夹。**
-- **发布新版本**：修改 `package.json` 的 `version` 后执行 `npm run dist`。
+- **发布新版本**：修改 `package.json` 的 `version` 后执行 `npm run dist`；推送 `v<版本>` 标签并发布 Release 后，macOS 版自动打包并上传到该 Release。
 - 数据格式发生不兼容变化时，在 `src/main/migrations.ts` 中递增 `CURRENT_SCHEMA_VERSION` 并添加迁移函数；启动时会先把数据完整备份到 `UserData\backups\` 再迁移。只新增字段时无需迁移（加载时自动补齐默认值）。
+
+## 使用与更新（macOS）
+
+- **获取**：在 Releases 下载 `Simple-AI-Studio-<版本>-mac-arm64.zip`（Apple 芯片，M1 及以后）或 `-mac-x64.zip`（Intel 芯片），解压后把 `Simple AI Studio.app` 拖到「应用程序」文件夹。
+- **第一次打开**：程序没有 Apple 开发者签名（只有临时签名），系统会提示无法验证开发者：点「完成」，再到「系统设置 → 隐私与安全性」中点「仍要打开」。若提示「已损坏」，在终端执行 `xattr -dr com.apple.quarantine "/Applications/Simple AI Studio.app"`。
+- **界面**：窗口顶部一条左端是系统的红黄绿按钮，其后是菜单「Simple AI Studio」（关于、设置 ⌘,、隐藏、退出）、「编辑」（撤销、重做、剪切、拷贝、粘贴、全选）、「窗口」（最小化、缩放、全屏幕）；屏幕顶部的菜单栏中也有同样的菜单。发送为 ⌘+Enter。关闭窗口即退出程序。
+- **数据**：在 `~/Library/Application Support/Simple AI Studio` 中，与程序分开（程序包内不可写）。结构与 Windows 版的 `UserData` 相同。换电脑时用 设置 → 数据 中的「导出备份」「导入备份」。
+- **API Key**：保存在钥匙串中。临时签名的程序每次更新后签名都会变化，系统可能询问是否允许访问钥匙串，点「始终允许」；无法读取时重新填写即可。
+- **更新**：退出程序，用新版的 `Simple AI Studio.app` 替换旧版，数据不受影响。
 
 ## 图标
 

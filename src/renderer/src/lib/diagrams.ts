@@ -17,7 +17,7 @@ async function mermaid(code: string): Promise<RenderResult> {
       htmlLabels: false,
       flowchart: { htmlLabels: false },
       suppressErrorRendering: true,
-      fontFamily: '"Segoe UI", "Microsoft YaHei", sans-serif'
+      fontFamily: '"Segoe UI", "Microsoft YaHei", -apple-system, "PingFang SC", sans-serif'
     })
     return m
   })

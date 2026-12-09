@@ -6,6 +6,13 @@ import './styles/markdown.css'
 import App from './App'
 import AuxWindowApp from './AuxWindowApp'
 import { AUX_WINDOW, init } from './store/appStore'
+import { IS_MAC } from './lib/platform'
+import { MAC_BAR_H } from '@shared/platform'
+
+if (IS_MAC) {
+  document.documentElement.classList.add('mac')
+  document.documentElement.style.setProperty('--mac-bar-h', `${MAC_BAR_H}px`)
+}
 
 // 小窗（独立的辅助窗口）只显示主窗口推送的内容，不读取和保存数据
 if (!AUX_WINDOW) void init()

@@ -17,3 +17,13 @@ win:
   target:
     - target: dir
       arch: [x64]
+# macOS（在 GitHub Actions 的 Mac 主机上由 scripts/pack-mac.mjs 打包）：不签名，只做临时签名（ad-hoc），
+# Apple 芯片的 Mac 必须有签名才能运行；没有开发者证书，因此不启用 hardened runtime、不公证
+mac:
+  target:
+    - target: dir
+  category: public.app-category.productivity
+  icon: build/icon.png
+  identity: '-'
+  hardenedRuntime: false
+  minimumSystemVersion: '12.0'

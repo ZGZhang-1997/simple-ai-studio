@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowUp, Paperclip, ScrollText, SlidersHorizontal, Squar
 import type { ChatParams, PendingFile } from '@shared/types'
 import { fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
+import { isModKey, MOD_KEY } from '../../lib/platform'
 import { defaultParams } from '@shared/defaults'
 import { countCustomParams } from '@shared/providers'
 import { alertDialog, useUi } from '../../store/uiStore'
@@ -142,10 +143,13 @@ export default function Composer({
         <div className="composer-warn">
           <AlertTriangle size="1em" />
           <span>尚未配置 {provider?.name ?? params.providerId} 的 API Key。</span>
-          <button className="link-btn" onClick={() => {
+          <button
+            className="link-btn"
+            onClick={() => {
               useUi.setState({ settingsProvider: params.providerId })
               openSettings('provider')
-            }}>
+            }}
+          >
             前往设置
           </button>
         </div>
@@ -173,7 +177,7 @@ export default function Composer({
         <textarea
           ref={taRef}
           className="composer-input"
-          placeholder="输入消息，Ctrl+Enter 发送，Enter 换行"
+          placeholder={`输入消息，${MOD_KEY}+Enter 发送，Enter 换行`}
           value={text}
           rows={1}
           onChange={(e) => setText(e.target.value)}
@@ -181,7 +185,7 @@ export default function Composer({
           onMouseDown={() => pinTab(sessionId)}
           onKeyDown={(e) => {
             pinTab(sessionId)
-            if (e.key === 'Enter' && e.ctrlKey && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && isModKey(e) && !e.nativeEvent.isComposing) {
               e.preventDefault()
               void send()
             }
@@ -248,7 +252,13 @@ export default function Composer({
                   <button
                     className="link-btn"
                     onClick={() => {
-                      const { providerId: _p, model: _m, systemPromptId: _s, thinkingLevel: _t, ...rest } = defaultParams()
+                      const {
+                        providerId: _p,
+                        model: _m,
+                        systemPromptId: _s,
+                        thinkingLevel: _t,
+                        ...rest
+                      } = defaultParams()
                       updateParams(sessionId, rest)
                     }}
                   >
@@ -267,8 +277,13 @@ export default function Composer({
               <span>停止</span>
             </button>
           ) : (
-            <button className="send-btn" title="发送 (Ctrl+Enter)" disabled={!canSend} onClick={() => void send()}>
-              <span>Ctrl+Enter</span>
+            <button
+              className="send-btn"
+              title={`发送 (${MOD_KEY}+Enter)`}
+              disabled={!canSend}
+              onClick={() => void send()}
+            >
+              <span>{MOD_KEY}+Enter</span>
               <ArrowUp size="1.1em" />
             </button>
           )}

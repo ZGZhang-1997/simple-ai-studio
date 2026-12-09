@@ -1,0 +1,67 @@
+# macOS 版：推送版本标签（v*）时，在 GitHub 的 Mac 主机上分别打包 Apple 芯片版和 Intel 芯片版
+# （各在对应芯片的主机上打包和启动测试），通过后上传到同名的 Release
+# （Release 由本机发布 Windows 版时创建，这里等它出现后再上传）。
+name: macOS 版
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 编译
+        run: npm run build
+
+      - name: 打包
+        run: node scripts/pack-mac.mjs ${{ matrix.arch }}
+
+      - name: 启动测试
+        run: node scripts/smoke-mac.mjs ${{ matrix.arch }}
+
+      - name: 保存打包结果和截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: |
+            dist/*-mac-*.zip
+            .smoke/
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+      - name: 上传到 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 60); do
+            gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 && break
+            echo "等待 Release $GITHUB_REF_NAME 创建…"
+            sleep 30
+          done
+          gh release upload "$GITHUB_REF_NAME" dist/*-mac-${{ matrix.arch }}.zip --clobber

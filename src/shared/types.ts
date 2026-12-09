@@ -1,5 +1,6 @@
 import type { ResizeDir } from './auxWindow'
 import type { MainDiagramKind, RenderResult } from './diagrams'
+import type { AppMenuCommand, MacMenuAction } from './platform'
 
 // ---------- 目录树 ----------
 export const UNCATEGORIZED_ID = 'uncategorized'
@@ -400,4 +401,10 @@ export interface Api {
   auxWindowAction(a: AuxWindowAction): void
   /** 窗口关闭前调用：渲染进程在回调中保存所有未写盘的数据 */
   onFlushRequest(cb: () => Promise<void>): void
+  /** 页面按哪个系统显示：'darwin' 为 macOS */
+  platform: string
+  /** macOS：执行窗口顶部菜单中的操作 */
+  macMenu(action: MacMenuAction): void
+  /** 接收应用菜单发来的命令（如 macOS 菜单中的「设置…」） */
+  onAppMenu(cb: (cmd: AppMenuCommand) => void): () => void
 }

@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, screen, shell } from 'electro
 import { join } from 'node:path'
 import type { AuxRect, AuxWindowAction, AuxWindowData, AuxWindowDrag } from '@shared/types'
 import { AUX_MIN as MIN, resizeRect } from '@shared/auxWindow'
+import { IS_MAC, platformArgs } from './platform'
 
 /**
  * 辅助窗口的小窗：独立的系统窗口（主窗口的子窗口），可在整个屏幕上移动。
@@ -55,13 +56,14 @@ function createAuxWindow(): BrowserWindow {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1c1f' : '#ffffff',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      additionalArguments: platformArgs,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false
     }
   })
-  win.removeMenu()
+  if (!IS_MAC) win.removeMenu()
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }

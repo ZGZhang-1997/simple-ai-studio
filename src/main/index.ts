@@ -4,6 +4,9 @@ import { destroyAuxWindow, getMainWindow, setupAuxWindow } from './auxWindow'
 import { applyProxy, registerIpc, titleBarOverlay } from './ipc'
 import { handlePreviewProtocol, PREVIEW_SCHEME, registerPreviewScheme } from './render'
 import { setupPaths } from './paths'
+import { setupMacMenu } from './macMenu'
+import { IS_MAC, platformArgs } from './platform'
+import { MAC_TRAFFIC_LIGHTS } from '../shared/platform'
 import * as storage from './storage'
 
 const APP_NAME = 'Simple AI Studio'
@@ -23,9 +26,12 @@ async function loadWindowState(): Promise<WindowState> {
   if (!s) return fallback
   // 确保窗口仍位于某个显示器内
   if (s.x !== undefined && s.y !== undefined) {
-    const visible = screen.getAllDisplays().some(({ workArea: a }) =>
-      s.x! < a.x + a.width && s.x! + s.width > a.x && s.y! < a.y + a.height && s.y! + s.height > a.y
-    )
+    const visible = screen
+      .getAllDisplays()
+      .some(
+        ({ workArea: a }) =>
+          s.x! < a.x + a.width && s.x! + s.width > a.x && s.y! < a.y + a.height && s.y! + s.height > a.y
+      )
     if (!visible) return { ...fallback, maximized: s.maximized }
   }
   return s
@@ -48,21 +54,28 @@ async function createWindow(): Promise<void> {
     title: APP_NAME,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1c1f' : '#ffffff',
     autoHideMenuBar: true,
-    // 隐藏系统标题栏，系统窗口按钮叠加到标签栏所在的一行
+    // 隐藏系统标题栏。Windows：系统窗口按钮叠加到标签栏所在的一行；
+    // macOS：红黄绿按钮放在页面顶部单独的一条中（与菜单同一条）
     titleBarStyle: 'hidden',
-    titleBarOverlay: titleBarOverlay(settings.appearance.fontSize, nativeTheme.shouldUseDarkColors),
+    ...(IS_MAC
+      ? { trafficLightPosition: MAC_TRAFFIC_LIGHTS }
+      : { titleBarOverlay: titleBarOverlay(settings.appearance.fontSize, nativeTheme.shouldUseDarkColors) }),
     // 打包后使用 exe 自带图标；开发模式下指定图标文件
     ...(app.isPackaged ? {} : { icon: join(__dirname, '../../build/icon.png') }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      additionalArguments: platformArgs,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false
     }
   })
-  win.setMenuBarVisibility(false)
-  win.removeMenu()
+  // Windows 不显示菜单栏（macOS 的菜单在屏幕顶部，由 setupMacMenu 设置）
+  if (!IS_MAC) {
+    win.setMenuBarVisibility(false)
+    win.removeMenu()
+  }
   setupAuxWindow(win)
   if (state.maximized) win.maximize()
   // 非整数缩放（如 125%）下系统返回的尺寸与设定值有取整误差，若每次都保存会逐次累加，
@@ -113,9 +126,7 @@ async function createWindow(): Promise<void> {
       if (flushed) return
       flushed = true
       destroyAuxWindow()
-      await storage
-        .writeJsonAtomic(windowStatePath(), { ...b, maximized: win.isMaximized() })
-        .catch(() => undefined)
+      await storage.writeJsonAtomic(windowStatePath(), { ...b, maximized: win.isMaximized() }).catch(() => undefined)
       if (!win.isDestroyed()) win.close()
     }
     ipcMain.once('app:flushed', () => void finish())
@@ -148,6 +159,7 @@ if (!setupPaths()) {
     handlePreviewProtocol()
     await storage.initStorage()
     registerIpc()
+    setupMacMenu()
     await createWindow()
   })
 

@@ -11,6 +11,8 @@ import ContextMenu from './components/common/ContextMenu'
 import Dialog from './components/common/Dialog'
 import Toast from './components/common/Toast'
 import TooltipLayer from './components/common/Tooltip'
+import MacTitleBar from './components/common/MacTitleBar'
+import { IS_MAC } from './lib/platform'
 
 /** 应用主题和字号；小窗（native = false）不改标题栏和系统主题，由主窗口负责 */
 export function useAppearance(native = true): void {
@@ -87,32 +89,40 @@ export default function App(): React.JSX.Element {
   const settingsOpen = useUi((s) => s.settingsOpen)
   const trashOpen = useUi((s) => s.trashOpen)
 
+  // macOS 菜单中的「设置…」（⌘,）
+  useEffect(() => window.api.onAppMenu((cmd) => cmd === 'settings' && useUi.getState().openSettings()), [])
+
   if (!ready) return <div className="app-loading" />
 
   return (
-    <div className="app">
-      {sidebarCollapsed ? (
-        <aside className="sidebar sidebar-rail">
-          <SidebarRail />
-        </aside>
-      ) : (
-        <>
-          <aside className="sidebar" style={{ width: sidebarWidth }}>
-            <Sidebar />
+    <>
+      {IS_MAC && <MacTitleBar />}
+      <div className="app">
+        {sidebarCollapsed ? (
+          <aside className="sidebar sidebar-rail">
+            <SidebarRail />
           </aside>
-          <Resizer />
-        </>
-      )}
-      <main className="main">
-        <TabBar />
-        <div className="main-body">{activeTab ? <ChatView key={activeTab} sessionId={activeTab} /> : <Welcome />}</div>
-      </main>
-      {settingsOpen && <SettingsModal />}
-      {trashOpen && <TrashModal />}
-      <ContextMenu />
-      <Dialog />
-      <Toast />
-      <TooltipLayer />
-    </div>
+        ) : (
+          <>
+            <aside className="sidebar" style={{ width: sidebarWidth }}>
+              <Sidebar />
+            </aside>
+            <Resizer />
+          </>
+        )}
+        <main className="main">
+          <TabBar />
+          <div className="main-body">
+            {activeTab ? <ChatView key={activeTab} sessionId={activeTab} /> : <Welcome />}
+          </div>
+        </main>
+        {settingsOpen && <SettingsModal />}
+        {trashOpen && <TrashModal />}
+        <ContextMenu />
+        <Dialog />
+        <Toast />
+        <TooltipLayer />
+      </div>
+    </>
   )
 }
