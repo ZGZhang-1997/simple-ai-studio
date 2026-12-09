@@ -5,6 +5,7 @@ import { applyProxy, registerIpc, titleBarOverlay } from './ipc'
 import { handlePreviewProtocol, PREVIEW_SCHEME, registerPreviewScheme } from './render'
 import { setupPaths } from './paths'
 import { setupMacMenu } from './macMenu'
+import { finishPreviousUpdate } from './updater'
 import { IS_MAC, platformArgs } from './platform'
 import { macLightsPosition } from '../shared/platform'
 import * as storage from './storage'
@@ -164,6 +165,7 @@ if (!setupPaths()) {
     registerIpc()
     setupMacMenu()
     await createWindow()
+    void finishPreviousUpdate(getMainWindow())
   })
 
   app.on('window-all-closed', () => app.quit())

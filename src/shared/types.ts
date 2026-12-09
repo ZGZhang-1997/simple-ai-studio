@@ -340,6 +340,19 @@ export interface NetworkReport {
   targets: (NetworkTarget & ({ ok: true; ms: number; proxy: string } | { ok: false; error: string }))[]
 }
 
+/** 检查更新的结果 */
+export type UpdateCheck =
+  | { status: 'latest'; version: string }
+  /** hasAsset：本系统的安装包已上传；blocker：不能自动替换的原因（空字符串表示可以） */
+  | { status: 'available'; version: string; page: string; hasAsset: boolean; blocker: string }
+  | { status: 'error'; error: string }
+
+export interface UpdateProgress {
+  phase: 'download' | 'extract'
+  received: number
+  total: number
+}
+
 export interface Api {
   getInitialState(): Promise<InitialState>
   /** 返回 false 表示有 API Key 加密失败、未能保存（其余设置已保存） */
@@ -407,4 +420,12 @@ export interface Api {
   onFullScreen(cb: (full: boolean) => void): () => void
   /** 接收应用菜单发来的命令（如 macOS 菜单中的「设置…」） */
   onAppMenu(cb: (cmd: AppMenuCommand) => void): () => void
+  // ---------- 程序更新 ----------
+  /** 从 GitHub Release 检查新版本 */
+  checkUpdate(): Promise<UpdateCheck>
+  /** 下载并解压检查到的新版本，进度通过 onUpdateProgress 接收 */
+  downloadUpdate(): Promise<{ ok: true } | { ok: false; error: string }>
+  onUpdateProgress(cb: (p: UpdateProgress) => void): () => void
+  /** 关闭程序、替换为新版本后重新打开；不能替换时返回原因 */
+  installUpdate(): Promise<string>
 }

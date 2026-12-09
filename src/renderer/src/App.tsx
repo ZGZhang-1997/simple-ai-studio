@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { MessageSquarePlus } from 'lucide-react'
 import { createSession, setSidebarWidth, useApp } from './store/appStore'
 import { useUi } from './store/uiStore'
+import { checkForUpdate } from './store/updateStore'
 import Sidebar, { SidebarRail } from './components/Sidebar/Sidebar'
 import TabBar from './components/Tabs/TabBar'
 import ChatView from './components/Chat/ChatView'
@@ -87,6 +88,8 @@ export default function App(): React.JSX.Element {
   const settingsOpen = useUi((s) => s.settingsOpen)
   const trashOpen = useUi((s) => s.trashOpen)
 
+  // 启动时检查一次更新（结果显示在 设置 → 关于）
+  useEffect(() => void checkForUpdate(), [])
   // macOS 菜单中的「设置…」（⌘,）
   useEffect(() => window.api.onAppMenu((cmd) => cmd === 'settings' && useUi.getState().openSettings()), [])
   // 全屏时 macOS 隐藏红黄绿按钮：不再为它们让出位置

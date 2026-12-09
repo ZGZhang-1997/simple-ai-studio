@@ -2234,6 +2234,53 @@ body.resizing .toc-resizer.active {
   color: var(--text-2);
   font-size: 0.9rem;
 }
+/* 关于 → 更新 */
+.update-line {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 0.93rem;
+}
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.update-size {
+  margin-left: auto;
+  font-size: 0.82rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.progress {
+  height: 0.4rem;
+  border-radius: 0.2rem;
+  background: var(--bg-active);
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+/* 有新版本时「设置」「关于」上的提示点 */
+.update-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--danger);
+  flex-shrink: 0;
+}
+.foot-dot {
+  margin-left: auto;
+  margin-right: 0.15rem;
+}
+.rail-dot {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+}
 
 /* ================= macOS ================= */
 /* 系统字体（Latin 用 San Francisco，中文用苹方） */

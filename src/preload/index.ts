@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Api, AuxWindowAction, AuxWindowData, ChatEvent } from '../shared/types'
+import type { Api, AuxWindowAction, AuxWindowData, ChatEvent, UpdateProgress } from '../shared/types'
 import type { AppMenuCommand } from '../shared/platform'
 
 const api: Api = {
@@ -71,7 +71,15 @@ const api: Api = {
     const listener = (_e: IpcRendererEvent, cmd: AppMenuCommand): void => cb(cmd)
     ipcRenderer.on('app:menu', listener)
     return () => ipcRenderer.removeListener('app:menu', listener)
-  }
+  },
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  onUpdateProgress: (cb) => {
+    const listener = (_e: IpcRendererEvent, p: UpdateProgress): void => cb(p)
+    ipcRenderer.on('update:progress', listener)
+    return () => ipcRenderer.removeListener('update:progress', listener)
+  },
+  installUpdate: () => ipcRenderer.invoke('update:install')
 }
 
 contextBridge.exposeInMainWorld('api', api)

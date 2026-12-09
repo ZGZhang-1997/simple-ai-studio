@@ -4,7 +4,9 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: {
-    resolve: { alias: { '@shared': resolve('src/shared') } }
+    resolve: { alias: { '@shared': resolve('src/shared') } },
+    // Electron 自带的模块（不把 .asar 当作文件夹的 fs）
+    build: { rollupOptions: { external: ['original-fs'] } }
   },
   preload: {
     resolve: { alias: { '@shared': resolve('src/shared') } }

@@ -17,6 +17,7 @@ import type {
   Tree
 } from '@shared/types'
 import { testNetwork } from './network'
+import { checkUpdate, downloadUpdate, installUpdate } from './updater'
 import { createPreview, renderDiagram } from './render'
 import { getProvider } from './providers'
 import { expiredDeepSeekFiles } from './providers/deepseek'
@@ -68,6 +69,9 @@ interface BackupFile {
 }
 
 export function registerIpc(): void {
+  ipcMain.handle('update:check', () => checkUpdate())
+  ipcMain.handle('update:download', (e) => downloadUpdate(BrowserWindow.fromWebContents(e.sender)))
+  ipcMain.handle('update:install', (e) => installUpdate(BrowserWindow.fromWebContents(e.sender)))
   ipcMain.handle('state:get', async () => ({
     settings: await storage.loadSettings(),
     tree: await storage.loadTree(),

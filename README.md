@@ -47,7 +47,8 @@
   - Gemini：代码执行、Google 搜索、URL 上下文的开关；思考等级单独一个下拉框（模型默认的等级标有「（默认）」，不支持设置的模型不显示）；
   - DeepSeek：联网搜索、读链接的开关（官方文档只说明 `deepseek-flash` 支持）。
 - **悬停提示**：按钮等的悬停提示由程序自己显示，使用界面的中文字体（系统提示在非中文 Windows 上可能用日文字体显示汉字，字形不对）。
-- **设置**（左下角）：模型api配置（顶部选择厂商，分别配置 API Key、API 地址、测试连接、模型列表）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、会话（系统提示词管理，超过 12 个时列表内滚动；生成会话名的模型和提示词；图表渲染）、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份、从 Google AI Studio 导入会话、回收站保存时间）。
+- **设置**（左下角）：模型api配置（顶部选择厂商，分别配置 API Key、API 地址、测试连接、模型列表）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、会话（系统提示词管理，超过 12 个时列表内滚动；生成会话名的模型和提示词；图表渲染）、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份、从 Google AI Studio 导入会话、回收站保存时间）、关于（版本、检查更新）。
+- **程序内更新**（设置 → 关于）：启动时和点「检查更新」时请求一次 GitHub 的最新 Release，与当前版本比较：已是最新时提示「当前版本已是最新」；有新版本时显示「有新版本 x.y.z」和「下载」按钮，左下角「设置」和「关于」上出现红点。点「下载」在后台下载本系统的压缩包（走「网络环境」中的代理设置），显示进度条，下载完成后按 GitHub 提供的 SHA-256 校验并解压，弹出「下载已完成，是否重启程序以更新？」：选「是」则关闭程序（先保存数据），由脚本把新版本覆盖到程序所在位置后重新打开；选「否」可稍后在「关于」中点「重启并更新」。替换失败时下次启动会提示，并给出已下载的新版本的位置以便手动替换。开发模式、macOS 上未放到「应用程序」文件夹（系统在只读的临时位置运行）或程序所在位置不可写时，改为「前往下载页」。实现在 `src/main/updater.ts`；测试时可用环境变量 `SAS_UPDATE_URL`（仅限 `http://127.0.0.1`）指向模拟的接口。
 - **从 Google AI Studio 导入会话**：在 Google AI Studio 中打开会话，用「Copy as markdown」复制整段会话，在 设置 → 数据 → 从 Google AI Studio 导入会话 中粘贴，点「导入」。会话名取复制内容开头的「# 标题」，「## You」之后为提问、「## AI Studio」之后为回答（回答中的分隔线、小标题和代码块中的内容不影响分段）；导入的会话放在「未分类」中，回答下方显示「Google AI Studio」，之后可以继续对话。复制的内容中没有思考过程、所用模型和联网搜索的来源，这些不会导入。
 
 ## 开发
@@ -59,7 +60,7 @@ npm run typecheck  # 类型检查
 npm run dist       # 打包 Windows 免安装压缩包 → dist/Simple-AI-Studio-<版本>.zip
 ```
 
-macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*` 标签后，在 Mac 主机上执行 `scripts/pack-mac.mjs` 生成 Apple 芯片和 Intel 芯片两个压缩包，用 `scripts/smoke-mac.mjs` 启动测试后上传到同名 Release。在 Windows 上开发时，可用环境变量 `SAS_PLATFORM=darwin` 运行 `npm run dev`，查看 macOS 的界面（红黄绿按钮的位置、⌘ 快捷键）。
+macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*` 标签后，在 Mac 主机上（Apple 芯片用 `macos-latest`，Intel 芯片用 `macos-15-intel`）执行 `scripts/pack-mac.mjs` 生成 Apple 芯片和 Intel 芯片两个压缩包，用 `scripts/smoke-mac.mjs` 启动测试（含程序内更新的完整流程）后上传到同名 Release。在 Windows 上开发时，可用环境变量 `SAS_PLATFORM=darwin` 运行 `npm run dev`，查看 macOS 的界面（红黄绿按钮的位置、⌘ 快捷键）。
 
 若 Electron 下载缓慢，可先设置镜像：`set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
 
@@ -75,7 +76,7 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
   - `UserData\data\sessions\<id>.json`：每个会话的内容
   - `UserData\backups\`：迁移或导入前的自动备份；其余为浏览器内核的缓存和配置
 - **API Key**：由 Windows 按当前用户加密（DPAPI），换电脑或换 Windows 用户后需重新填写，会话不受影响。只保存密文：加密失败时提示「密钥加密失败」且不保存该 Key；解密失败时保留原密文，直到填写新的 Key。
-- **更新**：关闭程序，把新版 zip 解压到旧文件夹的上一级并选择替换。压缩包不含 `UserData`，数据不会丢失。**不要先删除旧文件夹。**
+- **更新**：在 设置 → 关于 中下载新版本并重启即可（覆盖程序文件，不动 `UserData`）。也可以手动更新：关闭程序，把新版 zip 解压到旧文件夹的上一级并选择替换。压缩包不含 `UserData`，数据不会丢失。**不要先删除旧文件夹。**
 - **发布新版本**：修改 `package.json` 的 `version` 后执行 `npm run dist`；推送 `v<版本>` 标签并发布 Release 后，macOS 版自动打包并上传到该 Release。
 - 数据格式发生不兼容变化时，在 `src/main/migrations.ts` 中递增 `CURRENT_SCHEMA_VERSION` 并添加迁移函数；启动时会先把数据完整备份到 `UserData\backups\` 再迁移。只新增字段时无需迁移（加载时自动补齐默认值）。
 
@@ -86,7 +87,7 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
 - **界面**：系统的红黄绿按钮在左侧边栏第一行、「Simple AI Studio」标题的左边；收起侧边栏后，「显示侧边栏」按钮下移一格，标签页右移让出按钮的位置；全屏时不显示红黄绿按钮，布局与 Windows 版相同。菜单在屏幕顶部的菜单栏中：「Simple AI Studio」（关于、设置 ⌘,、隐藏、退出）、「编辑」（撤销、重做、剪切、拷贝、粘贴、全选）、「窗口」（最小化、缩放、全屏幕）。发送为 ⌘+Enter。关闭窗口即退出程序。
 - **数据**：在 `~/Library/Application Support/Simple AI Studio` 中，与程序分开（程序包内不可写）。结构与 Windows 版的 `UserData` 相同。换电脑时用 设置 → 数据 中的「导出备份」「导入备份」。
 - **API Key**：保存在钥匙串中。临时签名的程序每次更新后签名都会变化，系统可能询问是否允许访问钥匙串，点「始终允许」；无法读取时重新填写即可。
-- **更新**：退出程序，用新版的 `Simple AI Studio.app` 替换旧版，数据不受影响。
+- **更新**：在 设置 → 关于 中下载新版本并重启即可（替换整个 `Simple AI Studio.app`）；程序须在「应用程序」等可写的文件夹中。也可以手动更新：退出程序，用新版的 `Simple AI Studio.app` 替换旧版。数据都不受影响。
 
 ## 图标
 
