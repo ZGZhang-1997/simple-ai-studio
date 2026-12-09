@@ -325,12 +325,14 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
           </div>
         </div>
         <div className="chat-scroll" ref={scrollRef}>
-          <div className="chat-inner" ref={innerRef}>
+          <div className={`chat-inner${turns.length === 0 ? ' empty' : ''}`} ref={innerRef}>
             {turns.length === 0 ? (
               <div className="chat-empty">
-                <Sparkles size="2rem" />
-                <div>有什么可以帮你的？</div>
-                <div className="chat-empty-sub">当前模型：{session.params.model}</div>
+                <div className="chat-empty-title">
+                  <Sparkles size="2rem" />
+                  <span>有什么可以帮您的？</span>
+                  <div className="chat-empty-sub">当前模型：{session.params.model}</div>
+                </div>
               </div>
             ) : (
               turns.map((t, i) => (

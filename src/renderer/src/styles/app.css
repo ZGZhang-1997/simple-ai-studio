@@ -139,6 +139,12 @@ textarea.input {
   resize: vertical;
   line-height: 1.5;
 }
+/* 下拉框自绘箭头，与右边框的距离和文字与左边框的距离相同 */
+.select {
+  appearance: none;
+  padding-right: 2rem;
+  background: var(--bg-input) var(--select-arrow) no-repeat right 0.65rem center / 0.8rem;
+}
 .input:focus,
 .select:focus {
   border-color: var(--accent);
@@ -457,7 +463,8 @@ input[type='radio'] {
   flex-direction: column;
   justify-content: center;
   gap: 0.25rem;
-  padding: var(--chat-gap) 0.6rem var(--chat-gap);
+  /* 右侧与目录树相同：背景条距侧边栏右边界 0.4rem，数字再往里 0.5rem（多位数向左延伸） */
+  padding: var(--chat-gap) 0.4rem var(--chat-gap) 0.6rem;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -467,7 +474,7 @@ input[type='radio'] {
   gap: 0.55rem;
   width: 100%;
   height: 2.3rem;
-  padding: 0 0.6rem;
+  padding: 0 0.5rem 0 0.6rem;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -819,7 +826,7 @@ body.dragging * {
   white-space: nowrap;
 }
 /* 会话名连同右侧的笔形按钮整体居中（以文字中点为基准，名字长短不影响）：
-   右侧留出笔形按钮的位置，左侧留出较小的空白，使文字向左偏移约半个图标宽 */
+   右侧留出笔形按钮的位置（与会话名之间再空约半个字），左侧留出较小的空白，使文字向左偏移约半个图标宽 */
 .chat-toolbar-center {
   flex: 0 1 auto;
   min-width: 0;
@@ -827,7 +834,7 @@ body.dragging * {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 3.2rem 0 0.45rem;
+  padding: 0 3.7rem 0 0.95rem;
 }
 .chat-toolbar-center.renaming {
   flex: 0 1 20rem;
@@ -874,19 +881,35 @@ body.dragging * {
   flex-direction: column;
   gap: 0.6rem;
 }
+/* 空白会话：「有什么可以帮您的？」在发送框以上的区域中上下居中（chat-inner 上下留白相同，中点即该区域的中点）；
+   图标和模型名以大字中点左移四分之一个字（大字的字号）为基准居中，抵消末尾全角问号的空白 */
+.chat-inner.empty {
+  min-height: 100%;
+}
 .chat-empty {
+  flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 18vh;
+  justify-content: center;
   color: var(--text-2);
   font-size: 1.15rem;
 }
-.chat-empty svg {
+.chat-empty-title {
+  position: relative;
+  white-space: nowrap;
+}
+.chat-empty-title > svg,
+.chat-empty-sub {
+  position: absolute;
+  left: calc(50% - 1.15rem / 4);
+  translate: -50% 0;
+}
+.chat-empty-title > svg {
+  bottom: calc(100% + 0.5rem);
   color: var(--accent);
 }
 .chat-empty-sub {
+  top: calc(100% + 0.5rem);
   font-size: 0.85rem;
   color: var(--text-3);
 }

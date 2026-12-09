@@ -488,6 +488,8 @@ export function createFolder(parentId: string | null, name = '新建文件夹'):
   const id = newId()
   const folder: Folder = { id, name, parentId, createdAt: Date.now() }
   updateTree((t) => ({ ...t, folders: [...t.folders, folder] }))
+  // 排在同级的最后
+  placeEntry('folder', id, parentId, null)
   if (parentId) expandFolder(parentId)
   return id
 }

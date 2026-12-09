@@ -13,7 +13,7 @@ export interface Folder {
   /** null 表示位于根层级 */
   parentId: string | null
   createdAt: number
-  /** 拖动排序后在同级文件夹中的位置；没有的（新建或刚移入的）排在前面 */
+  /** 在同级中的位置（拖动排序或新建时设置）；没有的（刚移入的）排在前面 */
   order?: number
 }
 
