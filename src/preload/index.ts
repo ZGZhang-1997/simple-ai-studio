@@ -62,7 +62,6 @@ const api: Api = {
   },
   platform:
     process.argv.find((a) => a.startsWith('--sas-platform='))?.slice('--sas-platform='.length) ?? process.platform,
-  macMenu: (action) => ipcRenderer.send('mac:menu', action),
   onAppMenu: (cb) => {
     const listener = (_e: IpcRendererEvent, cmd: AppMenuCommand): void => cb(cmd)
     ipcRenderer.on('app:menu', listener)

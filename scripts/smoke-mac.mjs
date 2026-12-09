@@ -1,5 +1,5 @@
 // macOS 版的启动测试（GitHub Actions 中在打包后运行）：启动程序，检查
-//   页面加载、顶部放红黄绿按钮和菜单的一条、⌘ 快捷键、数据目录、各图表引擎（含 Typst 原生模块）。
+//   页面加载、顶部放红黄绿按钮的一条、⌘ 快捷键、数据目录、各图表引擎（含 Typst 原生模块）。
 // 截图保存在 .smoke/ 中，随打包结果一起上传，便于查看红黄绿按钮的位置。
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -65,7 +65,8 @@ async function run(arch, port) {
     for (let i = 0; i < 60 && !(await ev(`!!document.querySelector('.app')`)); i++) await sleep(500)
     check(`${arch}: 页面加载`, await ev(`!!document.querySelector('.app')`))
     check(`${arch}: platform`, (await ev(`window.api.platform`)) === 'darwin')
-    check(`${arch}: 顶部一条和菜单`, (await ev(`[...document.querySelectorAll('.mac-menu')].map(b=>b.textContent).join('|')`)) === 'Simple AI Studio|编辑|窗口')
+    const bar = await ev(`(()=>{const b=document.querySelector('.mac-bar');return b ? b.getBoundingClientRect().height + ':' + b.childElementCount : 'none'})()`)
+    check(`${arch}: 顶部一条（无菜单）`, bar === '30:0', String(bar))
     const shown = await ev(`window.api.getInitialState().then(s=>s.dataDir)`)
     check(`${arch}: 数据目录`, shown === join(dataDir, 'data') && existsSync(join(dataDir, 'data')), String(shown))
     // 新建会话，检查发送框中的快捷键提示

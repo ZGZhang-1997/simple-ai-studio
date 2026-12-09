@@ -58,8 +58,6 @@ function MenuPanel({
               className={`ctx-item${it.danger ? ' danger' : ''}${it.disabled ? ' disabled' : ''}${open?.index === i ? ' open' : ''}`}
               // 不用 disabled 属性：不能点的项也要能悬停展开其子菜单
               aria-disabled={it.disabled || undefined}
-              // 按下时不抢走焦点：剪切、粘贴等作用于原来的输入框
-              onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={(e) => (it.children?.length ? openSub(i, e.currentTarget) : setOpen(null))}
               onClick={(e) => {
                 if (it.disabled || !it.onClick) {
@@ -71,7 +69,6 @@ function MenuPanel({
               }}
             >
               <span className="ctx-label">{it.label}</span>
-              {it.hint && <span className="ctx-hint">{it.hint}</span>}
               {it.children?.length ? <ChevronRight className="ctx-arrow" size="0.95em" /> : null}
             </button>
           )

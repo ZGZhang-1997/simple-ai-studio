@@ -22,8 +22,6 @@ export interface MenuItem {
   danger?: boolean
   disabled?: boolean
   separator?: boolean
-  /** 右侧显示的快捷键（如 ⌘C） */
-  hint?: string
   /** 子菜单：鼠标悬停时在右侧弹出（可多级） */
   children?: MenuItem[]
 }

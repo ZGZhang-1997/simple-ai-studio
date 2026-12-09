@@ -2241,40 +2241,13 @@ html.mac {
   --font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
   --mono: 'SF Mono', Menlo, Monaco, 'Courier New', monospace;
 }
-/* 顶部一条：左端是系统的红黄绿按钮，其后是菜单；整条可拖动窗口 */
+/* 顶部一条：左端是系统绘制的红黄绿按钮；整条可拖动窗口 */
 .mac-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.1rem;
   height: var(--mac-bar-h);
-  padding-right: 0.5rem;
   background: var(--bg-tabbar);
   border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   user-select: none;
-}
-/* 红黄绿按钮占的位置（按钮由系统绘制在这里） */
-.mac-lights {
-  width: 76px;
-  flex-shrink: 0;
-}
-.mac-menu {
-  height: calc(var(--mac-bar-h) - 8px);
-  padding: 0 0.6rem;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  font-size: 0.88rem;
-  cursor: default;
-  -webkit-app-region: no-drag;
-}
-.mac-menu.app-name {
-  font-weight: 600;
-}
-.mac-menu:hover,
-.mac-menu.open {
-  background: var(--bg-hover);
 }
 html.mac .app {
   height: calc(100% - var(--mac-bar-h));
@@ -2283,13 +2256,7 @@ html.mac .app {
 html.mac .tabbar {
   padding-right: 0;
 }
-/* 设置、回收站、提示框打开时，顶部这一条仍可拖动窗口和使用菜单 */
+/* 设置、回收站、提示框打开时，顶部这一条仍可拖动窗口 */
 html.mac .overlay {
   top: var(--mac-bar-h);
-}
-/* 菜单项右侧的快捷键 */
-.ctx-hint {
-  flex-shrink: 0;
-  color: var(--text-3);
-  font-size: 0.85em;
 }
