@@ -849,7 +849,12 @@ body.dragging * {
   transform: translateY(-50%);
   width: 1.6rem;
   height: 1.6rem;
-  color: var(--text-3);
+  color: var(--accent);
+}
+.chat-toolbar .chat-title + .chat-rename-btn:hover:not(:disabled),
+.chat-toolbar .chat-name-ai-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .chat-toolbar .chat-name-ai-btn {
   right: 0;
@@ -2045,6 +2050,10 @@ body.resizing .toc-resizer.active {
 }
 .test-result.fail {
   color: var(--danger);
+}
+/* 已是最新版本、网络测试中能连接的项 */
+.test-result.info {
+  color: var(--accent);
 }
 .seg {
   display: inline-flex;

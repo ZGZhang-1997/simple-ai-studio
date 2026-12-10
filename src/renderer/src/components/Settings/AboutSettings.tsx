@@ -12,7 +12,7 @@ function UpdateStatus(): React.JSX.Element | null {
   if (phase === 'checking') return <div className="update-line">正在检查更新…</div>
   if (phase === 'latest') {
     return (
-      <div className="test-result ok">
+      <div className="test-result info">
         <CheckCircle2 size="1em" />
         <span>当前版本已是最新</span>
       </div>

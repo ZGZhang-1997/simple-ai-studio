@@ -89,17 +89,23 @@ function ChatImport(): React.JSX.Element {
 
   const importCherry = (): Promise<void> =>
     run(async () => {
-      const file = await window.api.pickImportMarkdown()
-      if (!file) return
-      const chat = parseCherryMarkdown(file.text, file.name)
-      if (!chat) {
-        await alertDialog(
-          '无法导入',
-          `「${file.name}」中没有识别到会话。请选择在 Cherry Studio 中用「导出为 Markdown」导出的 .md 文件。`
-        )
-        return
+      const files = await window.api.pickImportMarkdown()
+      if (!files) return
+      const chats: ImportedChat[] = []
+      const failed: string[] = []
+      for (const f of files) {
+        const chat = parseCherryMarkdown(f.text, f.name)
+        if (chat) chats.push(chat)
+        else failed.push(f.name)
       }
-      await save([chat])
+      // 能识别的照常导入，再提示无法识别的文件
+      if (chats.length) await save(chats)
+      if (failed.length) {
+        await alertDialog(
+          chats.length ? '部分文件无法导入' : '无法导入',
+          `${failed.map((n) => `「${n}」`).join('')}中没有识别到会话。请选择在 Cherry Studio 中用「导出为 Markdown」导出的 .md 文件。`
+        )
+      }
     })
 
   return (

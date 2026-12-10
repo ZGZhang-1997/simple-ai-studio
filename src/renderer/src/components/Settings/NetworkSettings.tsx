@@ -21,7 +21,7 @@ function countryName(code: string): string {
 
 function Row({ label, ok, text }: { label: string; ok: boolean; text: string }): React.JSX.Element {
   return (
-    <div className={`test-result ${ok ? 'ok' : 'fail'}`}>
+    <div className={`test-result ${ok ? 'info' : 'fail'}`}>
       {ok ? <CheckCircle2 size="1em" /> : <XCircle size="1em" />}
       <span>
         {label}：{text}
@@ -92,7 +92,7 @@ export default function NetworkSettings(): React.JSX.Element {
           </button>
         </div>
         <div className="field-hint">
-          使用上面的代理设置，查询出口 IP 和地区（通过 cloudflare.com），并检查能否连接各厂商的 API 地址。不发送 API Key。
+          使用上面的代理设置，查询出口 IP 和地区，检查各厂商的 API 地址能否连接。不会向外发送 API Key。
         </div>
         {report && (
           <>
@@ -109,9 +109,7 @@ export default function NetworkSettings(): React.JSX.Element {
                 text={t.ok ? `可以连接，${t.ms} 毫秒，${t.proxy ? `经代理 ${t.proxy}` : '未经代理'}` : `无法连接，${t.error}`}
               />
             ))}
-            <div className="field-hint">
-              Gemini 只在部分国家和地区提供服务。代理按规则分流时，访问不同网站的出口可能不同。
-            </div>
+            <div className="field-hint">代理按规则分流时，访问不同网站的出口可能不同。</div>
           </>
         )}
       </div>

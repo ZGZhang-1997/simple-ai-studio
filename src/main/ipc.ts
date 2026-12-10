@@ -236,10 +236,10 @@ export function registerIpc(): void {
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
       title: '选择 .md 文件',
       filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
-      properties: ['openFile']
+      properties: ['openFile', 'multiSelections']
     })
-    if (canceled || !filePaths[0]) return null
-    return { name: basename(filePaths[0]), text: await fs.readFile(filePaths[0], 'utf8') }
+    if (canceled || !filePaths.length) return null
+    return Promise.all(filePaths.map(async (p) => ({ name: basename(p), text: await fs.readFile(p, 'utf8') })))
   })
 
   ipcMain.handle('import:pickZip', async (e) => {
