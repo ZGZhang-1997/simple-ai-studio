@@ -151,7 +151,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
             </button>
           </div>
           {testResult && (
-            <div className={`test-result ${testResult.ok ? 'ok' : 'fail'}`}>
+            <div className={`test-result ${testResult.ok ? 'info' : 'fail'}`}>
               {testResult.ok ? <CheckCircle2 size="1em" /> : <XCircle size="1em" />}
               <span>{testResult.text}</span>
             </div>

@@ -1,13 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ChevronRight,
-  Folder as FolderIcon,
-  FolderOpen,
-  Inbox,
-  LoaderCircle,
-  MessageSquare,
-  MessageSquareDashed
-} from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderOpen, Inbox, LoaderCircle } from 'lucide-react'
 import { UNCATEGORIZED_ID, type Folder, type SessionMeta, type Tree } from '@shared/types'
 import {
   canMoveFolder,
@@ -100,6 +92,15 @@ function useIndex(tree: Tree): Map<string | null, TreeEntry[]> {
   }, [tree])
 }
 
+/** 文件夹及其所有子文件夹中的会话总数 */
+function countSessions(index: Map<string | null, TreeEntry[]>, id: string, seen = new Set<string>()): number {
+  if (seen.has(id)) return 0
+  seen.add(id)
+  let n = 0
+  for (const k of index.get(id) ?? []) n += k.kind === 'session' ? 1 : countSessions(index, k.item.id, seen)
+  return n
+}
+
 /**
  * 右键菜单的「移动到」：悬停后逐级弹出文件夹，点文件夹移入其中。
  * disabled：不能作为目标的文件夹；skip：连同子文件夹一起不列出的文件夹（移动文件夹时的自身）
@@ -158,7 +159,6 @@ function SessionNode({
   const renaming = useUi((s) => s.renamingId === meta.id)
   const selected = useUi((s) => s.selected?.id === meta.id)
   const { setRenaming, openMenu, select } = useUi.getState()
-  const Icon = meta.temporary ? MessageSquareDashed : MessageSquare
   const key = `s:${meta.id}`
   // 拖到会话的上半部分插到它前面，下半部分插到它后面（文件夹也可以，「未分类」中除外）
   const { zone, handlers } = useDropZone(
@@ -218,7 +218,6 @@ function SessionNode({
       title={meta.title}
     >
       <span className="tree-chevron" />
-      {streaming ? <LoaderCircle className="tree-icon spin" size="1em" /> : <Icon className="tree-icon" size="1em" />}
       {renaming ? (
         <RenameInput
           initial={meta.title}
@@ -230,6 +229,8 @@ function SessionNode({
       ) : (
         <span className="tree-label">{meta.title}</span>
       )}
+      {/* 正在生成回复 */}
+      {streaming && <LoaderCircle className="tree-icon spin" size="1em" />}
     </div>
   )
 }
@@ -256,7 +257,7 @@ function FolderNode({
   const isUncat = folder.id === UNCATEGORIZED_ID
   const key = `f:${folder.id}`
   const kids = index.get(folder.id) ?? []
-  const sessionCount = kids.filter((k) => k.kind === 'session').length
+  const sessionCount = countSessions(index, folder.id)
 
   const open = !collapsed && kids.length > 0
   /**

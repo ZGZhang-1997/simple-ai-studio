@@ -451,6 +451,8 @@ export async function createSession(folderId: string = UNCATEGORIZED_ID, tempora
   if (temporary) Object.assign(meta, { title: TEMP_SESSION_TITLE, temporary })
   const data: SessionData = { id, params: newSessionParams(get().settings), turns: [] }
   updateTree((t) => ({ ...t, sessions: [...t.sessions, meta] }))
+  // 排在所在文件夹的最前面
+  placeEntry('session', id, folderId, firstKey(folderId, `s:${id}`))
   set((s) => ({ sessions: { ...s.sessions, [id]: data } }))
   expandFolder(folderId)
   await api.saveSession(data)
@@ -496,8 +498,8 @@ export function createFolder(parentId: string | null, name = '新建文件夹'):
   const id = newId()
   const folder: Folder = { id, name, parentId, createdAt: Date.now() }
   updateTree((t) => ({ ...t, folders: [...t.folders, folder] }))
-  // 排在同级的最后
-  placeEntry('folder', id, parentId, null)
+  // 排在同级的最前面（最外层排在「未分类」之后）
+  placeEntry('folder', id, parentId, firstKey(parentId, `f:${id}`))
   if (parentId) expandFolder(parentId)
   return id
 }
