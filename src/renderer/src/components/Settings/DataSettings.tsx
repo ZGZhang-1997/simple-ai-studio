@@ -170,7 +170,6 @@ export default function DataSettings(): React.JSX.Element {
               </option>
             ))}
           </select>
-          <div className="field-hint">删除的会话和文件夹先进入回收站，超过保存时间后自动彻底删除。</div>
         </div>
       </div>
     </div>

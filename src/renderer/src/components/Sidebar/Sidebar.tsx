@@ -19,12 +19,10 @@ import {
 import { UNCATEGORIZED_ID } from '@shared/types'
 import { useUi } from '../../store/uiStore'
 import { useMacLights } from '../../lib/platform'
-import { useHasUpdate } from '../../store/updateStore'
 import FolderTree from './FolderTree'
 
 export default function Sidebar(): React.JSX.Element {
   const openSettings = useUi((s) => s.openSettings)
-  const hasUpdate = useHasUpdate()
   const setRenaming = useUi((s) => s.setRenaming)
   const openTrash = useUi((s) => s.openTrash)
   const trashCount = useApp((s) => s.tree.trash.length)
@@ -87,7 +85,6 @@ export default function Sidebar(): React.JSX.Element {
         <button className="foot-btn" onClick={() => openSettings()} title="设置">
           <Settings size="1.1em" />
           <span>设置</span>
-          {hasUpdate && <span className="update-dot foot-dot" title="有新版本" />}
         </button>
       </div>
     </>
@@ -97,7 +94,6 @@ export default function Sidebar(): React.JSX.Element {
 /** 收起后的侧边栏：一列图标 */
 export function SidebarRail(): React.JSX.Element {
   const openSettings = useUi((s) => s.openSettings)
-  const hasUpdate = useHasUpdate()
   const openTrash = useUi((s) => s.openTrash)
   const trashCount = useApp((s) => s.tree.trash.length)
   // macOS：第一行被红黄绿按钮占用，「显示侧边栏」下移到下一组的最前
@@ -133,13 +129,8 @@ export function SidebarRail(): React.JSX.Element {
           <Trash2 size="1.15em" />
           {trashCount > 0 && <span className="rail-badge">{trashCount > 99 ? '99+' : trashCount}</span>}
         </button>
-        <button
-          className="icon-btn rail-btn"
-          title={hasUpdate ? '设置（有新版本）' : '设置'}
-          onClick={() => openSettings()}
-        >
+        <button className="icon-btn rail-btn" title="设置" onClick={() => openSettings()}>
           <Settings size="1.15em" />
-          {hasUpdate && <span className="update-dot rail-dot" />}
         </button>
       </div>
     </>

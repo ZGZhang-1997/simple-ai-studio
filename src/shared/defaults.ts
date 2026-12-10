@@ -134,6 +134,8 @@ function upgradeSettings(saved: unknown): unknown {
 export function normalizeSettings(saved: unknown): Settings {
   const s = mergeDefaults(defaultSettings(), upgradeSettings(saved))
   s.lastParams = normalizeParams(s.lastParams)
+  // 生成会话名的提示词留空时恢复为默认
+  if (!s.titleGen.prompt.trim()) s.titleGen.prompt = DEFAULT_TITLE_PROMPT
   s.recentParams = s.recentParams
     .filter((r) => isPlainObject(r) && typeof r.sessionId === 'string')
     .map((r) => ({ sessionId: r.sessionId, params: normalizeParams(r.params) }))

@@ -29,9 +29,6 @@ export const useUpdate = create<UpdateState>(() => ({
   error: ''
 }))
 
-/** 是否有可用的新版本（用于在「设置」「关于」上显示提示点） */
-export const useHasUpdate = (): boolean => useUpdate((s) => s.next !== null)
-
 const busy = (): boolean => ['checking', 'downloading', 'extracting'].includes(useUpdate.getState().phase)
 
 export async function checkForUpdate(): Promise<void> {

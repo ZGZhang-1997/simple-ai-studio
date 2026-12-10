@@ -1,4 +1,5 @@
-import { RotateCcw } from 'lucide-react'
+import { useEffect } from 'react'
+import { Info, RotateCcw } from 'lucide-react'
 import { DEFAULT_PLANTUML_SERVER, DEFAULT_TITLE_PROMPT } from '@shared/defaults'
 import { updateSettings, useApp } from '../../store/appStore'
 import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
@@ -10,6 +11,11 @@ function TitleGenSettings(): React.JSX.Element {
   const gen = settings.titleGen
   const set = (patch: Partial<typeof gen>): void =>
     updateSettings((s) => ({ ...s, titleGen: { ...s.titleGen, ...patch } }))
+  // 提示词清空后，离开输入框或关闭设置时恢复为默认提示词
+  const restoreEmptyPrompt = (): void => {
+    if (!useApp.getState().settings.titleGen.prompt.trim()) set({ prompt: DEFAULT_TITLE_PROMPT })
+  }
+  useEffect(() => restoreEmptyPrompt, [])
 
   return (
     <div className="card">
@@ -40,8 +46,8 @@ function TitleGenSettings(): React.JSX.Element {
           value={gen.prompt}
           placeholder={DEFAULT_TITLE_PROMPT}
           onChange={(e) => set({ prompt: e.target.value })}
+          onBlur={restoreEmptyPrompt}
         />
-        <div className="field-hint">留空时使用默认的提示词。</div>
       </div>
     </div>
   )
@@ -54,10 +60,17 @@ function DiagramSettings(): React.JSX.Element {
     updateSettings((s) => ({ ...s, diagrams: { ...s.diagrams, ...patch } }))
   return (
     <div className="card">
-      <div className="card-title">图表渲染</div>
-      <div className="field-hint">
-        {'回复中的 Mermaid、Graphviz、D2、SVG、HTML、Vega-Lite、TikZ、PGFPlots、Typst 代码默认显示渲染结果，在本机渲染。' +
-          'Asymptote 需要本机安装 Asymptote。'}
+      <div className="card-title">
+        图表渲染
+        <span
+          className="info-tip"
+          title={
+            '回复中的 Mermaid、Graphviz、D2、SVG、HTML、Vega-Lite、TikZ、PGFPlots、Typst 代码默认显示渲染结果，在本机渲染。' +
+            'Asymptote 需要本机安装 Asymptote。'
+          }
+        >
+          <Info size="0.95em" />
+        </span>
       </div>
       <label className="param-row check-row">
         <div className="param-label">

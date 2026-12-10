@@ -95,7 +95,6 @@ export default function PromptSettings(): React.JSX.Element {
                 />
                 设为新会话的默认提示词
               </label>
-              <span className="field-hint">未设置时沿用上一次关闭的会话</span>
               <div className="spacer" />
               <button className="btn btn-danger-ghost" onClick={() => void remove(current)}>
                 <Trash2 size="1em" /> 删除

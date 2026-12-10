@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Cpu, Database, Globe, Info, MessagesSquare, Palette, X } from 'lucide-react'
 import { useUi } from '../../store/uiStore'
-import { useHasUpdate } from '../../store/updateStore'
 import ProviderSettings from './ProviderSettings'
 import NetworkSettings from './NetworkSettings'
 import SessionSettings from './SessionSettings'
@@ -21,7 +20,6 @@ const PAGES = [
 export default function SettingsModal(): React.JSX.Element {
   const page = useUi((s) => s.settingsPage)
   const close = useUi((s) => s.closeSettings)
-  const hasUpdate = useHasUpdate()
   const current = PAGES.find((p) => p.id === page) ?? PAGES[0]
   const Page = current.el
 
@@ -46,7 +44,6 @@ export default function SettingsModal(): React.JSX.Element {
             >
               <p.icon size="1.05em" />
               <span>{p.label}</span>
-              {p.id === 'about' && hasUpdate && <span className="update-dot" title="有新版本" />}
             </button>
           ))}
           <div className="spacer" />
