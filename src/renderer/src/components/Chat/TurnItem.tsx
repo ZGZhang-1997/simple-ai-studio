@@ -72,11 +72,12 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
 
   if (!expanded) {
     return (
+      // key 与展开时不同：切换时不复用同一个元素，以免残留的悬停提示带到展开后的内容上
       <div
+        key="collapsed"
         className={`turn collapsed${excluded ? ' excluded' : ''}`}
         data-turn={turn.id}
         onClick={toggle}
-        title="点击展开"
       >
         {tag}
         <div className="collapsed-text">{user.text.trim() ? user.text : user.files?.map((f) => f.name).join('、')}</div>
@@ -109,7 +110,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
     : ''
 
   return (
-    <div className={`turn${excluded ? ' excluded' : ''}`} data-turn={turn.id}>
+    <div key="expanded" className={`turn${excluded ? ' excluded' : ''}`} data-turn={turn.id}>
       <div className="user-sticky">
         <div className="msg user-msg">
           <div className="user-head">

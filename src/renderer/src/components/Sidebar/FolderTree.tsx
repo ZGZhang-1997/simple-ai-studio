@@ -74,6 +74,54 @@ function useDropZone(
   }
 }
 
+/** 拖动时鼠标离目录树上、下边缘多近开始自动滚动（px），以及最快的滚动速度（px/帧） */
+const AUTO_SCROLL_EDGE = 48
+const AUTO_SCROLL_MAX = 16
+
+/** 拖动会话或文件夹时，鼠标靠近目录树的上、下边缘就自动滚动，越靠近边缘越快 */
+function useDragAutoScroll(ref: React.RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let speed = 0
+    let raf = 0
+    /** 最近一次 dragover 的时间：拖出目录树后不再收到 dragover，停止滚动 */
+    let last = 0
+    const tick = (): void => {
+      if (!speed || !dragItem || performance.now() - last > 200) {
+        raf = 0
+        return
+      }
+      el.scrollTop += speed
+      raf = requestAnimationFrame(tick)
+    }
+    const onOver = (e: DragEvent): void => {
+      if (!dragItem) return
+      const r = el.getBoundingClientRect()
+      const edge = Math.min(AUTO_SCROLL_EDGE, r.height / 4)
+      const up = e.clientY - r.top
+      const down = r.bottom - e.clientY
+      const rate = (d: number): number => Math.ceil(((edge - Math.max(d, 0)) / edge) * AUTO_SCROLL_MAX)
+      speed = up < edge ? -rate(up) : down < edge ? rate(down) : 0
+      last = performance.now()
+      if (speed && !raf) raf = requestAnimationFrame(tick)
+    }
+    const stop = (): void => {
+      speed = 0
+    }
+    // 捕获阶段监听：行上的 dragover 会阻止冒泡
+    el.addEventListener('dragover', onOver, true)
+    document.addEventListener('drop', stop, true)
+    document.addEventListener('dragend', stop, true)
+    return () => {
+      cancelAnimationFrame(raf)
+      el.removeEventListener('dragover', onOver, true)
+      document.removeEventListener('drop', stop, true)
+      document.removeEventListener('dragend', stop, true)
+    }
+  }, [ref])
+}
+
 const zoneClass = (zone: Zone | null): string => (zone === 'into' ? ' drop-over' : zone ? ` drop-${zone}` : '')
 
 /** 树的索引：文件夹（null 为最外层）→ 按显示顺序排列的子文件夹和会话（混合排序） */
@@ -391,6 +439,8 @@ export default function FolderTree(): React.JSX.Element {
   const [rootOver, setRootOver] = useState(false)
   const roots = index.get(null) ?? []
   const activeTab = useApp((s) => s.settings.ui.activeTab)
+  const treeRef = useRef<HTMLDivElement>(null)
+  useDragAutoScroll(treeRef)
 
   // 切换标签页时，目录树高亮跟随当前会话
   useEffect(() => {
@@ -411,6 +461,7 @@ export default function FolderTree(): React.JSX.Element {
 
   return (
     <div
+      ref={treeRef}
       className={`tree${rootOver ? ' drop-over' : ''}`}
       onKeyDown={onKeyDown}
       onClick={(e) => {

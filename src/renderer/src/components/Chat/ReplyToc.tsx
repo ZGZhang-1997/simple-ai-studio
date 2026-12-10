@@ -231,7 +231,6 @@ export default function ReplyToc({
               <button
                 className={`toc-item${i === active ? ' active' : ''}`}
                 style={{ paddingLeft: `${0.6 + (it.level - minLevel) * 0.85}rem` }}
-                title={it.text}
                 onClick={() => go(i)}
               >
                 {it.text}
