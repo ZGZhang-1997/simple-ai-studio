@@ -8,6 +8,10 @@ export interface NewVersion {
   page: string
   /** 本系统的安装包是否已上传 */
   hasAsset: boolean
+  /** 安装包大小 */
+  size: number
+  /** 未下载完、可继续下载的字节数 */
+  downloaded: number
   /** 不能自动替换的原因；空字符串表示可以 */
   blocker: string
 }
@@ -50,7 +54,8 @@ export async function downloadUpdate(): Promise<void> {
   if (busy()) return
   const next = useUpdate.getState().next
   if (!next) return
-  useUpdate.setState({ phase: 'downloading', received: 0, total: 0, error: '' })
+  // 继续下载时进度条从已下载的位置开始
+  useUpdate.setState({ phase: 'downloading', received: next.downloaded, total: next.size, error: '' })
   const off = window.api.onUpdateProgress((p) =>
     useUpdate.setState({
       phase: p.phase === 'extract' ? 'extracting' : 'downloading',
@@ -61,7 +66,7 @@ export async function downloadUpdate(): Promise<void> {
   const r = await window.api.downloadUpdate()
   off()
   if (!r.ok) {
-    useUpdate.setState({ phase: 'error', error: r.error })
+    useUpdate.setState({ phase: 'error', error: r.error, next: { ...next, downloaded: r.downloaded } })
     return
   }
   useUpdate.setState({ phase: 'ready' })

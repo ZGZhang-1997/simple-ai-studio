@@ -64,7 +64,7 @@ function UpdateStatus(): React.JSX.Element | null {
     </button>
   ) : next.hasAsset ? (
     <button className="btn btn-primary" onClick={() => void downloadUpdate()}>
-      {phase === 'error' ? '重新下载' : '下载'}
+      {next.downloaded > 0 ? '继续下载' : phase === 'error' ? '重新下载' : '下载'}
     </button>
   ) : null
   return (
@@ -73,6 +73,11 @@ function UpdateStatus(): React.JSX.Element | null {
         <span>有新版本 {next.version}</span>
         {action}
         {notes}
+        {action && next.downloaded > 0 && next.size > 0 && (
+          <span className="update-size">
+            已下载 {mb(next.downloaded)} / {mb(next.size)} MB
+          </span>
+        )}
       </div>
       {phase === 'error' && (
         <div className="test-result fail">

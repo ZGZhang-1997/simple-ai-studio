@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, net } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { constants, createWriteStream, existsSync, promises as fs } from 'node:fs'
+import { constants, createReadStream, createWriteStream, existsSync, promises as fs } from 'node:fs'
 import { once } from 'node:events'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -142,6 +142,8 @@ export async function checkUpdate(): Promise<UpdateCheck> {
       version,
       page: latest.page,
       hasAsset: !!latest.asset,
+      size: latest.asset?.size ?? 0,
+      downloaded: latest.asset ? await downloadedBytes(version, latest.asset) : 0,
       blocker: await installBlocker()
     }
   } catch (e) {
@@ -184,37 +186,70 @@ async function extract(zip: string): Promise<void> {
   if (!existsSync(extractedApp())) throw new Error('压缩包内容不完整')
 }
 
-/** 下载并解压最近一次检查到的新版本；进度通过 update:progress 发给页面 */
-export async function downloadUpdate(win: BrowserWindow | null): Promise<{ ok: true } | { ok: false; error: string }> {
-  const target = latest
-  if (!target?.asset) return { ok: false, error: '没有可下载的新版本，请重新检查更新' }
-  if (downloading) return { ok: false, error: '正在下载中' }
-  const blocker = await installBlocker()
-  if (blocker) return { ok: false, error: blocker }
-  downloading = true
-  const asset = target.asset
-  const send = (p: UpdateProgress): void => {
-    if (win && !win.isDestroyed()) win.webContents.send('update:progress', p)
-  }
-  try {
-    // 之前已下载并解压过同一版本（例如上次选了「否」）：直接使用
-    if ((await readState())?.version === target.version && existsSync(extractedApp())) {
-      send({ phase: 'download', received: asset.size, total: asset.size })
-      return { ok: true }
-    }
-    await removeDir(workDir())
-    await fs.mkdir(workDir(), { recursive: true })
-    const zip = join(workDir(), asset.name)
+/** 未下载完的压缩包：记录对应的版本和文件，下次继续下载 */
+interface PartialDownload {
+  version: string
+  name: string
+  size: number
+  digest: string
+}
+const partialPath = (): string => join(workDir(), 'partial.json')
+const partFile = (a: Asset): string => join(workDir(), `${a.name}.part`)
 
-    const ctrl = new AbortController()
-    let stall = setTimeout(() => ctrl.abort(), STALL_MS)
-    const res = await net.fetch(asset.url, { cache: 'no-store', credentials: 'omit', signal: ctrl.signal })
+async function readPartial(): Promise<PartialDownload | null> {
+  try {
+    return JSON.parse(await fs.readFile(partialPath(), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** 已下载的字节数（与该版本的压缩包对应时） */
+async function downloadedBytes(version: string, a: Asset): Promise<number> {
+  const p = await readPartial()
+  if (!p || p.version !== version || p.name !== a.name || p.size !== a.size || p.digest !== a.digest) return 0
+  try {
+    const n = (await fs.stat(partFile(a))).size
+    return n <= a.size ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+/** 把已下载的部分计入校验 */
+async function hashExisting(file: string, hash: ReturnType<typeof createHash>): Promise<void> {
+  const stream = createReadStream(file)
+  for await (const chunk of stream) hash.update(chunk as Buffer)
+}
+
+class CorruptDownload extends Error {}
+
+/** 下载（或从 offset 处继续下载）到 file，返回下载完成后的校验值 */
+async function fetchAsset(a: Asset, file: string, offset: number, send: (p: UpdateProgress) => void): Promise<string> {
+  const hash = createHash('sha256')
+  const ctrl = new AbortController()
+  let stall = setTimeout(() => ctrl.abort(), STALL_MS)
+  try {
+    const res = await net.fetch(a.url, {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: ctrl.signal,
+      headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined
+    })
+    if (res.status === 416) throw new CorruptDownload('已下载的部分无效')
     if (!res.ok || !res.body) throw new Error(`下载失败：HTTP ${res.status}`)
-    const total = Number(res.headers.get('content-length')) || asset.size
-    const hash = createHash('sha256')
-    const out = createWriteStream(zip)
-    let received = 0
+    // 服务器不支持续传（返回整个文件）时从头开始
+    let start = 0
+    if (offset > 0 && res.status === 206) {
+      const m = /^bytes (\d+)-/.exec(res.headers.get('content-range') ?? '')
+      if (!m || Number(m[1]) !== offset) throw new CorruptDownload('服务器返回的续传位置不对')
+      start = offset
+      await hashExisting(file, hash)
+    }
+    const out = createWriteStream(file, { flags: start > 0 ? 'a' : 'w' })
+    let received = start
     let lastSent = 0
+    send({ phase: 'download', received, total: a.size })
     const reader = res.body.getReader()
     try {
       for (;;) {
@@ -227,27 +262,94 @@ export async function downloadUpdate(win: BrowserWindow | null): Promise<{ ok: t
         if (!out.write(value)) await once(out, 'drain')
         if (Date.now() - lastSent > 100) {
           lastSent = Date.now()
-          send({ phase: 'download', received, total })
+          send({ phase: 'download', received, total: a.size })
         }
       }
     } finally {
-      clearTimeout(stall)
       out.end()
       await once(out, 'close')
     }
-    send({ phase: 'download', received, total })
-    if (asset.size && received !== asset.size) throw new Error('下载不完整，请重试')
-    const expected = asset.digest.replace(/^sha256:/i, '').toLowerCase()
-    if (expected && hash.digest('hex') !== expected) throw new Error('下载的文件校验不一致，请重试')
+    send({ phase: 'download', received, total: a.size })
+    if (received > a.size) {
+      await fs.rm(file, { force: true })
+      throw new Error('下载的文件大小不对，请重新下载')
+    }
+    if (received !== a.size) throw new Error('下载中断，可以继续下载')
+    return hash.digest('hex')
+  } finally {
+    clearTimeout(stall)
+  }
+}
 
-    send({ phase: 'extract', received, total })
-    await extract(zip)
-    await fs.rm(zip, { force: true })
+/**
+ * 下载并解压最近一次检查到的新版本；进度通过 update:progress 发给页面。
+ * 未下载完的部分保留在临时文件夹中（关闭程序后也保留），再次下载同一版本时从中断处继续。
+ */
+export async function downloadUpdate(
+  win: BrowserWindow | null
+): Promise<{ ok: true } | { ok: false; error: string; downloaded: number }> {
+  const target = latest
+  if (!target?.asset) return { ok: false, error: '没有可下载的新版本，请重新检查更新', downloaded: 0 }
+  if (downloading) return { ok: false, error: '正在下载中', downloaded: 0 }
+  const blocker = await installBlocker()
+  if (blocker) return { ok: false, error: blocker, downloaded: 0 }
+  downloading = true
+  const asset = target.asset
+  const send = (p: UpdateProgress): void => {
+    if (win && !win.isDestroyed()) win.webContents.send('update:progress', p)
+  }
+  const file = partFile(asset)
+  try {
+    // 之前已下载并解压过同一版本（例如上次选了「否」）：直接使用
+    if ((await readState())?.version === target.version && existsSync(extractedApp())) {
+      send({ phase: 'download', received: asset.size, total: asset.size })
+      return { ok: true }
+    }
+    let offset = await downloadedBytes(target.version, asset)
+    if (offset === 0) {
+      // 其他版本的下载、解压结果都不再需要
+      await removeDir(workDir())
+      await fs.mkdir(workDir(), { recursive: true })
+      const info: PartialDownload = {
+        version: target.version,
+        name: asset.name,
+        size: asset.size,
+        digest: asset.digest
+      }
+      await fs.writeFile(partialPath(), JSON.stringify(info))
+    }
+    const expected = asset.digest.replace(/^sha256:/i, '').toLowerCase()
+    let actual: string
+    try {
+      if (offset === asset.size) {
+        // 上次已下载完（解压前中断）：只需校验
+        const hash = createHash('sha256')
+        await hashExisting(file, hash)
+        actual = hash.digest('hex')
+        send({ phase: 'download', received: offset, total: asset.size })
+      } else {
+        actual = await fetchAsset(asset, file, offset, send)
+      }
+    } catch (e) {
+      if (!(e instanceof CorruptDownload)) throw e
+      // 已下载的部分不能续传：从头下载
+      offset = 0
+      actual = await fetchAsset(asset, file, 0, send)
+    }
+    if (expected && actual !== expected) {
+      await fs.rm(file, { force: true })
+      throw new Error('下载的文件校验不一致，请重新下载')
+    }
+
+    send({ phase: 'extract', received: asset.size, total: asset.size })
+    await extract(file)
+    await fs.rm(file, { force: true })
+    await fs.rm(partialPath(), { force: true })
     await fs.writeFile(statePath(), JSON.stringify({ version: target.version }))
     return { ok: true }
   } catch (e) {
-    await removeDir(workDir()).catch(() => undefined)
-    return { ok: false, error: friendly(e) }
+    // 网络中断等：保留已下载的部分，下次继续
+    return { ok: false, error: friendly(e), downloaded: await downloadedBytes(target.version, asset) }
   } finally {
     downloading = false
   }
@@ -352,8 +454,8 @@ export async function finishPreviousUpdate(win: BrowserWindow | null): Promise<v
     result = (await fs.readFile(resultPath(), 'utf8')).trim()
   } catch {
     // 没有执行过替换：只清理已过时的下载（保留比当前更新、还没安装的版本）
-    const state = await readState()
-    if (!state || !isNewer(state.version, app.getVersion())) {
+    const kept = (await readState()) ?? (await readPartial())
+    if (!kept || !isNewer(kept.version, app.getVersion())) {
       await removeDir(workDir()).catch(() => undefined)
     }
     return

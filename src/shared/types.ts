@@ -343,8 +343,17 @@ export interface NetworkReport {
 /** 检查更新的结果 */
 export type UpdateCheck =
   | { status: 'latest'; version: string }
-  /** hasAsset：本系统的安装包已上传；blocker：不能自动替换的原因（空字符串表示可以） */
-  | { status: 'available'; version: string; page: string; hasAsset: boolean; blocker: string }
+  /** hasAsset：本系统的安装包已上传；size：安装包大小；downloaded：上次未下载完的字节数；
+   *  blocker：不能自动替换的原因（空字符串表示可以） */
+  | {
+      status: 'available'
+      version: string
+      page: string
+      hasAsset: boolean
+      size: number
+      downloaded: number
+      blocker: string
+    }
   | { status: 'error'; error: string }
 
 export interface UpdateProgress {
@@ -423,8 +432,9 @@ export interface Api {
   // ---------- 程序更新 ----------
   /** 从 GitHub Release 检查新版本 */
   checkUpdate(): Promise<UpdateCheck>
-  /** 下载并解压检查到的新版本，进度通过 onUpdateProgress 接收 */
-  downloadUpdate(): Promise<{ ok: true } | { ok: false; error: string }>
+  /** 下载并解压检查到的新版本（未下载完的从中断处继续），进度通过 onUpdateProgress 接收；
+   *  失败时 downloaded 为已保留的字节数 */
+  downloadUpdate(): Promise<{ ok: true } | { ok: false; error: string; downloaded: number }>
   onUpdateProgress(cb: (p: UpdateProgress) => void): () => void
   /** 关闭程序、替换为新版本后重新打开；不能替换时返回原因 */
   installUpdate(): Promise<string>
