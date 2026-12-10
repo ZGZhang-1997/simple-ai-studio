@@ -13,13 +13,12 @@ import {
   flushAll,
   errText,
   importChats,
-  openTab,
   purgeExpiredTrash,
   RETENTION_OPTIONS,
   updateSettings,
   useApp
 } from '../../store/appStore'
-import { alertDialog, confirmDialog, showToast, useUi } from '../../store/uiStore'
+import { alertDialog, confirmDialog, showToast } from '../../store/uiStore'
 
 const SOURCES: { value: ImportSource; label: string }[] = [
   { value: 'aistudio', label: 'Google AI Studio' },
@@ -34,17 +33,16 @@ let lastSource: ImportSource = 'aistudio'
 function ChatImport(): React.JSX.Element {
   const [source, setSource] = useState<ImportSource>(lastSource)
   const [text, setText] = useState('')
-  /** 导入结果；只导入了一个会话时可以打开 */
-  const [done, setDone] = useState<{ message: string; id?: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const save = async (chats: ImportedChat[]): Promise<void> => {
-    const ids = await importChats(chats, source)
-    if (chats.length === 1) {
-      setDone({ message: `已导入「${chats[0].title}」，共 ${chats[0].turns.length} 轮对话`, id: ids[0] })
-    } else {
-      setDone({ message: `已导入 ${chats.length} 个会话` })
-    }
+  /** 导入能识别的会话，再弹窗告知成功和未能导入的个数 */
+  const save = async (chats: ImportedChat[], failed: number): Promise<void> => {
+    if (chats.length) await importChats(chats, source)
+    const parts = [
+      chats.length > 0 && `${chats.length}个会话成功导入`,
+      failed > 0 && `${failed}个会话未能成功导入`
+    ].filter(Boolean)
+    await alertDialog(parts.join('，') + '。')
   }
 
   const run = async (work: () => Promise<void>): Promise<void> => {
@@ -61,51 +59,32 @@ function ChatImport(): React.JSX.Element {
   const importAiStudio = (): Promise<void> =>
     run(async () => {
       const chat = parseAiStudioMarkdown(text)
-      if (!chat) {
-        await alertDialog(
-          '无法导入',
-          '没有识别到会话内容。请粘贴在 Google AI Studio 中用「Copy as markdown」复制的整段会话（其中包含「## You」和「## AI Studio」）。'
-        )
-        return
-      }
-      await save([chat])
-      setText('')
+      await save(chat ? [chat] : [], chat ? 0 : 1)
+      if (chat) setText('')
     })
 
   const importDeepSeek = (): Promise<void> =>
     run(async () => {
       const file = await window.api.pickImportZip()
       if (!file) return
-      const chats = parseDeepSeekExport(file.files)
-      if (!chats) {
+      const result = parseDeepSeekExport(file.files)
+      // 不是 DeepSeek 导出的文件
+      if (!result) {
         await alertDialog(
           '无法导入',
-          `「${file.name}」中没有识别到会话。请选择在 DeepSeek 网页版「数据管理」中导出的 .zip 文件。`
+          `「${file.name}」中没有会话文件。请选择在 DeepSeek 网页版「数据管理」中导出的 .zip 文件。`
         )
         return
       }
-      await save(chats)
+      await save(result.chats, result.failed)
     })
 
   const importCherry = (): Promise<void> =>
     run(async () => {
       const files = await window.api.pickImportMarkdown()
       if (!files) return
-      const chats: ImportedChat[] = []
-      const failed: string[] = []
-      for (const f of files) {
-        const chat = parseCherryMarkdown(f.text, f.name)
-        if (chat) chats.push(chat)
-        else failed.push(f.name)
-      }
-      // 能识别的照常导入，再提示无法识别的文件
-      if (chats.length) await save(chats)
-      if (failed.length) {
-        await alertDialog(
-          chats.length ? '部分文件无法导入' : '无法导入',
-          `${failed.map((n) => `「${n}」`).join('')}中没有识别到会话。请选择在 Cherry Studio 中用「导出为 Markdown」导出的 .md 文件。`
-        )
-      }
+      const chats = files.map((f) => parseCherryMarkdown(f.text, f.name)).filter((c): c is ImportedChat => !!c)
+      await save(chats, files.length - chats.length)
     })
 
   return (
@@ -120,7 +99,6 @@ function ChatImport(): React.JSX.Element {
           onChange={(e) => {
             lastSource = e.target.value as ImportSource
             setSource(lastSource)
-            setDone(null)
           }}
         >
           {SOURCES.map((o) => (
@@ -140,10 +118,7 @@ function ChatImport(): React.JSX.Element {
             className="input import-text"
             placeholder="粘贴到这里"
             value={text}
-            onChange={(e) => {
-              setText(e.target.value)
-              if (e.target.value) setDone(null)
-            }}
+            onChange={(e) => setText(e.target.value)}
             spellCheck={false}
           />
         </div>
@@ -175,22 +150,6 @@ function ChatImport(): React.JSX.Element {
           <button className="btn btn-primary" disabled={busy} onClick={() => void importCherry()}>
             <FileUp size="1em" /> 选择 .md 文件
           </button>
-        )}
-        {done && (
-          <>
-            <span className="import-done">{done.message}</span>
-            {done.id && (
-              <button
-                className="btn"
-                onClick={() => {
-                  useUi.getState().closeSettings()
-                  void openTab(done.id!)
-                }}
-              >
-                打开
-              </button>
-            )}
-          </>
         )}
       </div>
       <div className="field-hint">导入的会话放在「未分类」中。</div>

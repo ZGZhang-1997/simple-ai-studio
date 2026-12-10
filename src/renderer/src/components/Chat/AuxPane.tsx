@@ -153,13 +153,12 @@ export default function AuxPane({
       <div className="chat-scroll" ref={scrollRef}>
         <div className="chat-inner" ref={innerRef}>
           {session && turns.length === 0 && <div className="aux-empty">这个会话还没有对话</div>}
-          {turns.map((t, i) => (
+          {turns.map((t) => (
             <TurnItem
               key={t.id}
               sessionId={auxId}
               turn={t}
               expanded={!!expanded?.[t.id]}
-              isLast={i === turns.length - 1}
               busy={busy}
               showToc={false}
               auxOf={mainId}

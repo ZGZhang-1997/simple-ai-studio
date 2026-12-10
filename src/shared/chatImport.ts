@@ -300,10 +300,12 @@ function parseDsConversation(c: Record<string, unknown>): (ImportedChat & { upda
 
 /**
  * DeepSeek 导出的 zip 中的 JSON 文件（路径 → 内容）。
- * 返回其中的会话，最近更新的在前；一个也没有识别到时返回 null
+ * 返回其中的会话（最近更新的在前）和无法识别的会话数；zip 中没有会话文件时返回 null
  */
-export function parseDeepSeekExport(files: Record<string, string>): ImportedChat[] | null {
+export function parseDeepSeekExport(files: Record<string, string>): { chats: ImportedChat[]; failed: number } | null {
   const chats: (ImportedChat & { updatedAt: number })[] = []
+  let failed = 0
+  let found = false
   const parse = (s: string): unknown => {
     try {
       return JSON.parse(s.replace(/^﻿/, ''))
@@ -314,16 +316,25 @@ export function parseDeepSeekExport(files: Record<string, string>): ImportedChat
   for (const [path, content] of Object.entries(files)) {
     const name = path.replace(/\\/g, '/')
     if (/(^|\/)chat_sessions\/[^/]+\.json$/i.test(name)) {
+      found = true
       const s = parse(content)
       const chat = s && typeof s === 'object' ? parseDsSession(s as Record<string, unknown>) : null
       if (chat) chats.push(chat)
+      else failed++
     } else if (/(^|\/)conversations\.json$/i.test(name)) {
-      for (const c of asArray<Record<string, unknown>>(parse(content))) {
+      const list = parse(content)
+      if (!Array.isArray(list)) continue
+      found = true
+      for (const c of list as Record<string, unknown>[]) {
         const chat = c && typeof c === 'object' ? parseDsConversation(c) : null
         if (chat) chats.push(chat)
+        else failed++
       }
     }
   }
-  if (!chats.length) return null
-  return chats.sort((a, b) => b.updatedAt - a.updatedAt).map(({ title, turns }) => ({ title, turns }))
+  if (!found) return null
+  return {
+    chats: chats.sort((a, b) => b.updatedAt - a.updatedAt).map(({ title, turns }) => ({ title, turns })),
+    failed
+  }
 }

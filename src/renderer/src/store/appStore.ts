@@ -1361,7 +1361,11 @@ export async function sendMessage(sessionId: string, text: string, pending: Pend
   return true
 }
 
-export async function regenerate(sessionId: string, turnId: string): Promise<void> {
+/**
+ * 重新生成某一轮的回复：上下文只带这一轮之前的对话（之后的对话保留，但不传入）。
+ * text 为修改后的提问，不传则沿用原来的提问
+ */
+export async function regenerate(sessionId: string, turnId: string, text?: string): Promise<void> {
   const s0 = get().sessions[sessionId]
   if (!s0 || get().streams[sessionId] || sending.has(sessionId)) return
   const idx = s0.turns.findIndex((t) => t.id === turnId)
@@ -1374,6 +1378,12 @@ export async function regenerate(sessionId: string, turnId: string): Promise<voi
   }
   const s = get().sessions[sessionId]
   if (!s || get().streams[sessionId] || !s.turns.some((t) => t.id === turnId)) return
+  if (text !== undefined) {
+    updateSession(sessionId, (x) => ({
+      ...x,
+      turns: x.turns.map((t) => (t.id === turnId ? { ...t, user: { ...t.user, text } } : t))
+    }))
+  }
   patchTurn(sessionId, turnId, () => ({ text: '', modelId: s.params.model, status: 'streaming' }))
   set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turnId]: true } } }))
   touchMeta(sessionId, { updatedAt: Date.now() })

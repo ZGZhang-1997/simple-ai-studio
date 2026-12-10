@@ -335,13 +335,12 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
                 </div>
               </div>
             ) : (
-              turns.map((t, i) => (
+              turns.map((t) => (
                 <TurnItem
                   key={t.id}
                   sessionId={sessionId}
                   turn={t}
                   expanded={!!expanded?.[t.id]}
-                  isLast={i === turns.length - 1}
                   busy={busy}
                   showToc={showToc}
                 />

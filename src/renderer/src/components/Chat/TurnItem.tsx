@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Brain,
@@ -8,8 +8,10 @@ import {
   Link2,
   Link2Off,
   Paperclip,
+  Play,
   RotateCcw,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
 import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, setTurnExcluded, toggleAuxTurn, toggleTurn } from '../../store/appStore'
@@ -23,7 +25,6 @@ interface Props {
   sessionId: string
   turn: Turn
   expanded: boolean
-  isLast: boolean
   /** 本会话是否有请求正在生成 */
   busy: boolean
   /** 在回复左侧显示目录 */
@@ -35,10 +36,32 @@ interface Props {
 const fmtTime = (t: number): string =>
   new Date(t).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc, auxOf }: Props): React.JSX.Element {
+function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props): React.JSX.Element {
   const { user, model } = turn
-  const toggle = (): void => (auxOf ? toggleAuxTurn(auxOf, turn.id) : toggleTurn(sessionId, turn.id))
+  /** 点「重新生成」后编辑中的提问；null 为未在编辑 */
+  const [draft, setDraft] = useState<string | null>(null)
+  const editRef = useRef<HTMLTextAreaElement>(null)
+  const toggle = (): void => {
+    setDraft(null)
+    if (auxOf) toggleAuxTurn(auxOf, turn.id)
+    else toggleTurn(sessionId, turn.id)
+  }
   const bodyRef = useRef<HTMLDivElement>(null)
+  const editing = draft !== null
+  const canStart = editing && !busy && (!!draft.trim() || !!user.files?.length)
+  const start = (): void => {
+    if (!canStart) return
+    setDraft(null)
+    void regenerate(sessionId, turn.id, draft)
+  }
+
+  // 编辑框随内容增高（最高 40vh，之后滚动）
+  useLayoutEffect(() => {
+    const el = editRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight + 2}px`
+  }, [draft])
   const streaming = model.status === 'streaming'
   const excluded = !!turn.excluded
   const tag = excluded && (
@@ -90,7 +113,31 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc, auxOf 
       <div className="user-sticky">
         <div className="msg user-msg">
           <div className="user-head">
-            <div className="user-text">{user.text}</div>
+            {editing ? (
+              <textarea
+                ref={editRef}
+                className="user-edit"
+                rows={1}
+                value={draft}
+                autoFocus
+                onFocus={(e) =>
+                  e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)
+                }
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault()
+                    start()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setDraft(null)
+                  }
+                }}
+                spellCheck={false}
+              />
+            ) : (
+              <div className="user-text">{user.text}</div>
+            )}
             <button className="mini-btn" title="收起" onClick={toggle}>
               <ChevronUp size="1em" />
               <span>收起</span>
@@ -117,8 +164,25 @@ function TurnItemImpl({ sessionId, turn, expanded, isLast, busy, showToc, auxOf 
             <span className="msg-time">{fmtTime(user.createdAt)}</span>
             {tag}
             <div className="spacer" />
-            {!auxOf && isLast && !busy && (
-              <button className="mini-btn" title="重新生成" onClick={() => regenerate(sessionId, turn.id)}>
+            {!auxOf && editing && (
+              <>
+                <button
+                  className="mini-btn"
+                  title="用修改后的提问重新生成（Ctrl+Enter），忽略此轮对话之后的对话"
+                  disabled={!canStart}
+                  onClick={start}
+                >
+                  <Play size="1em" />
+                  <span>开始生成</span>
+                </button>
+                <button className="mini-btn" title="不重新生成（Esc）" onClick={() => setDraft(null)}>
+                  <X size="1em" />
+                  <span>取消</span>
+                </button>
+              </>
+            )}
+            {!auxOf && !editing && !busy && (
+              <button className="mini-btn" title="重新生成时忽略此轮对话之后的对话" onClick={() => setDraft(user.text)}>
                 <RotateCcw size="1em" />
                 <span>重新生成</span>
               </button>

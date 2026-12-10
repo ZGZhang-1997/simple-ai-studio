@@ -1042,6 +1042,22 @@ body.dragging * {
   position: static;
 }
 /* 很长的提问在框内滚动，停在顶部时不至于占满窗口 */
+/* 点「重新生成」后编辑提问 */
+.user-edit {
+  flex: 1;
+  min-width: 0;
+  max-height: 40vh;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
 .user-sticky .user-text {
   max-height: 40vh;
   overflow-y: auto;
@@ -2014,10 +2030,6 @@ body.resizing .toc-resizer.active {
   resize: vertical;
   font-family: var(--mono);
   font-size: 0.82rem;
-}
-.import-done {
-  font-size: 0.85rem;
-  color: var(--text-2);
 }
 .title-prompt {
   min-height: 5.5rem;
