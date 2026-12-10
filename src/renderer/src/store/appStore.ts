@@ -33,7 +33,7 @@ import {
   type Tree,
   type Turn
 } from '@shared/types'
-import type { ImportedChat } from '@shared/aiStudioImport'
+import { IMPORT_MODEL_LABEL, type ImportedChat, type ImportSource } from '@shared/chatImport'
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
@@ -458,30 +458,38 @@ export async function createSession(folderId: string = UNCATEGORIZED_ID, tempora
   return id
 }
 
-/** 导入的回答显示的模型名（复制的内容中没有所用模型） */
-export const IMPORTED_MODEL_LABEL = 'Google AI Studio'
-
-/** 导入从 Google AI Studio 复制的会话，放入「未分类」（不打开标签页）；返回新会话的 ID */
-export async function importChat(chat: ImportedChat): Promise<string> {
-  const id = newId()
+/**
+ * 导入从其他程序导出的会话，放入「未分类」（不打开标签页），按传入的顺序排列（第一个在最前）；
+ * 回答显示的模型名为来源的名称。返回新会话的 ID
+ */
+export async function importChats(chats: ImportedChat[], source: ImportSource): Promise<string[]> {
+  const label = IMPORT_MODEL_LABEL[source]
   const now = Date.now()
-  const data: SessionData = {
-    id,
-    params: newSessionParams(get().settings),
-    turns: chat.turns.map((t) => ({
-      id: newId(),
-      user: { text: t.user, createdAt: now },
-      model: t.model
-        ? { text: t.model, modelId: IMPORTED_MODEL_LABEL, status: 'done', finishedAt: now }
-        : // 没有回答的提问
-          { text: '', modelId: IMPORTED_MODEL_LABEL, status: 'stopped' }
-    }))
+  const metas: SessionMeta[] = []
+  for (const [i, chat] of chats.entries()) {
+    const id = newId()
+    const data: SessionData = {
+      id,
+      params: newSessionParams(get().settings),
+      turns: chat.turns.map((t) => {
+        const at = t.at ?? now
+        const model: Turn['model'] =
+          t.model || t.thoughts
+            ? { text: t.model, modelId: label, status: t.incomplete ? 'stopped' : 'done', finishedAt: at }
+            : // 没有回答的提问
+              { text: '', modelId: label, status: 'stopped' }
+        if (t.thoughts) model.thoughts = t.thoughts
+        if (t.sources?.length) model.sources = t.sources
+        return { id: newId(), user: { text: t.user, createdAt: at }, model }
+      })
+    }
+    await api.saveSession(data)
+    // 同时导入的多个会话按创建时间排列：越靠前的越新
+    metas.push({ id, title: chat.title, folderId: UNCATEGORIZED_ID, createdAt: now - i, updatedAt: now })
   }
-  await api.saveSession(data)
-  const meta: SessionMeta = { id, title: chat.title, folderId: UNCATEGORIZED_ID, createdAt: now, updatedAt: now }
-  updateTree((t) => ({ ...t, sessions: [...t.sessions, meta] }))
+  updateTree((t) => ({ ...t, sessions: [...t.sessions, ...metas] }))
   expandFolder(UNCATEGORIZED_ID)
-  return id
+  return metas.map((m) => m.id)
 }
 
 export function createFolder(parentId: string | null, name = '新建文件夹'): string {
@@ -1223,7 +1231,8 @@ function contextTurns(s: SessionData, end: number): Turn[] {
     .filter((t) => !t.excluded && (t.model.status === 'done' || t.model.status === 'stopped') && t.model.text.trim())
 }
 
-const errText = (e: unknown): string =>
+/** 错误信息，去掉主进程抛出的错误前面的「Error invoking remote method …」 */
+export const errText = (e: unknown): string =>
   (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 /** 用原文件当前的内容替换保存的副本，并更新各轮次中的文件信息 */

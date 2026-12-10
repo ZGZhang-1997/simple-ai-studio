@@ -1,11 +1,18 @@
 import { useState } from 'react'
-import { ClipboardPaste, Download, FolderOpen, Upload } from 'lucide-react'
+import { ClipboardPaste, Download, FileUp, FolderOpen, Upload } from 'lucide-react'
 import type { TrashRetention } from '@shared/types'
-import { parseAiStudioMarkdown } from '@shared/aiStudioImport'
+import {
+  parseAiStudioMarkdown,
+  parseCherryMarkdown,
+  parseDeepSeekExport,
+  type ImportedChat,
+  type ImportSource
+} from '@shared/chatImport'
 import {
   expiredTrash,
   flushAll,
-  importChat,
+  errText,
+  importChats,
   openTab,
   purgeExpiredTrash,
   RETENTION_OPTIONS,
@@ -14,72 +21,173 @@ import {
 } from '../../store/appStore'
 import { alertDialog, confirmDialog, showToast, useUi } from '../../store/uiStore'
 
-/** 粘贴 Google AI Studio 中「Copy as markdown」复制的会话并导入 */
-function AiStudioImport(): React.JSX.Element {
+const SOURCES: { value: ImportSource; label: string }[] = [
+  { value: 'aistudio', label: 'Google AI Studio' },
+  { value: 'deepseek', label: 'DeepSeek网页版' },
+  { value: 'cherry', label: 'Cherry Studio' }
+]
+
+/** 上次选择的来源（关闭设置后再打开时保持） */
+let lastSource: ImportSource = 'aistudio'
+
+/** 从其他程序导入会话：Google AI Studio 粘贴复制的内容，DeepSeek 网页版选择 .zip，Cherry Studio 选择 .md */
+function ChatImport(): React.JSX.Element {
+  const [source, setSource] = useState<ImportSource>(lastSource)
   const [text, setText] = useState('')
-  const [done, setDone] = useState<{ id: string; title: string; turns: number } | null>(null)
+  /** 导入结果；只导入了一个会话时可以打开 */
+  const [done, setDone] = useState<{ message: string; id?: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const run = async (): Promise<void> => {
-    const chat = parseAiStudioMarkdown(text)
-    if (!chat) {
-      await alertDialog(
-        '无法导入',
-        '没有识别到会话内容。请粘贴在 Google AI Studio 中用「Copy as markdown」复制的整段会话（其中包含「## You」和「## AI Studio」）。'
-      )
-      return
+  const save = async (chats: ImportedChat[]): Promise<void> => {
+    const ids = await importChats(chats, source)
+    if (chats.length === 1) {
+      setDone({ message: `已导入「${chats[0].title}」，共 ${chats[0].turns.length} 轮对话`, id: ids[0] })
+    } else {
+      setDone({ message: `已导入 ${chats.length} 个会话` })
     }
+  }
+
+  const run = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true)
     try {
-      const id = await importChat(chat)
-      setDone({ id, title: chat.title, turns: chat.turns.length })
-      setText('')
+      await work()
     } catch (e) {
-      await alertDialog('导入失败', (e as Error).message)
+      await alertDialog('导入失败', errText(e))
     } finally {
       setBusy(false)
     }
   }
 
+  const importAiStudio = (): Promise<void> =>
+    run(async () => {
+      const chat = parseAiStudioMarkdown(text)
+      if (!chat) {
+        await alertDialog(
+          '无法导入',
+          '没有识别到会话内容。请粘贴在 Google AI Studio 中用「Copy as markdown」复制的整段会话（其中包含「## You」和「## AI Studio」）。'
+        )
+        return
+      }
+      await save([chat])
+      setText('')
+    })
+
+  const importDeepSeek = (): Promise<void> =>
+    run(async () => {
+      const file = await window.api.pickImportZip()
+      if (!file) return
+      const chats = parseDeepSeekExport(file.files)
+      if (!chats) {
+        await alertDialog(
+          '无法导入',
+          `「${file.name}」中没有识别到会话。请选择在 DeepSeek 网页版「数据管理」中导出的 .zip 文件。`
+        )
+        return
+      }
+      await save(chats)
+    })
+
+  const importCherry = (): Promise<void> =>
+    run(async () => {
+      const file = await window.api.pickImportMarkdown()
+      if (!file) return
+      const chat = parseCherryMarkdown(file.text, file.name)
+      if (!chat) {
+        await alertDialog(
+          '无法导入',
+          `「${file.name}」中没有识别到会话。请选择在 Cherry Studio 中用「导出为 Markdown」导出的 .md 文件。`
+        )
+        return
+      }
+      await save([chat])
+    })
+
   return (
     <div className="card">
-      <div className="card-title">从 Google AI Studio 导入会话</div>
+      <div className="card-title">从他处导入会话</div>
       <div className="field">
-        <textarea
-          className="input import-text"
-          placeholder="在 Google AI Studio 中打开会话，用「Copy as markdown」复制整段会话，粘贴到这里"
-          value={text}
+        <label>来源</label>
+        <select
+          className="select import-source"
+          value={source}
+          disabled={busy}
           onChange={(e) => {
-            setText(e.target.value)
-            if (e.target.value) setDone(null)
+            lastSource = e.target.value as ImportSource
+            setSource(lastSource)
+            setDone(null)
           }}
-          spellCheck={false}
-        />
-        <div className="field-hint">
-          导入的会话放在「未分类」中。复制的内容只有提问和回答，思考过程、所用模型和联网搜索的来源不会导入。
-        </div>
+        >
+          {SOURCES.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
       </div>
+
+      {source === 'aistudio' && (
+        <div className="field">
+          <div className="field-hint">
+            在 Google AI Studio 中打开会话，用「Copy as markdown」复制整段会话，粘贴到下面。
+          </div>
+          <textarea
+            className="input import-text"
+            placeholder="粘贴到这里"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              if (e.target.value) setDone(null)
+            }}
+            spellCheck={false}
+          />
+        </div>
+      )}
+      {source === 'deepseek' && (
+        <div className="field-hint">
+          在 DeepSeek 网页版中点击「系统设置」，在「数据管理」的「导出所有历史对话」中点击「下载」，得到一个 .zip
+          文件，其中的所有会话都会导入。
+        </div>
+      )}
+      {source === 'cherry' && (
+        <div className="field-hint">
+          在 Cherry Studio 中右键点击会话，选择「导出」→「导出为 Markdown」，得到一个 .md 文件。
+        </div>
+      )}
+
       <div className="row-actions">
-        <button className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void run()}>
-          <ClipboardPaste size="1em" /> 导入
-        </button>
+        {source === 'aistudio' && (
+          <button className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void importAiStudio()}>
+            <ClipboardPaste size="1em" /> 导入
+          </button>
+        )}
+        {source === 'deepseek' && (
+          <button className="btn btn-primary" disabled={busy} onClick={() => void importDeepSeek()}>
+            <FileUp size="1em" /> 选择 .zip 文件
+          </button>
+        )}
+        {source === 'cherry' && (
+          <button className="btn btn-primary" disabled={busy} onClick={() => void importCherry()}>
+            <FileUp size="1em" /> 选择 .md 文件
+          </button>
+        )}
         {done && (
           <>
-            <span className="import-done">
-              已导入「{done.title}」，共 {done.turns} 轮对话
-            </span>
-            <button
-              className="btn"
-              onClick={() => {
-                useUi.getState().closeSettings()
-                void openTab(done.id)
-              }}
-            >
-              打开
-            </button>
+            <span className="import-done">{done.message}</span>
+            {done.id && (
+              <button
+                className="btn"
+                onClick={() => {
+                  useUi.getState().closeSettings()
+                  void openTab(done.id!)
+                }}
+              >
+                打开
+              </button>
+            )}
           </>
         )}
       </div>
+      <div className="field-hint">导入的会话放在「未分类」中。</div>
     </div>
   )
 }
@@ -153,7 +261,7 @@ export default function DataSettings(): React.JSX.Element {
         <div className="field-hint">备份文件不包含 API Key 和随提问发送的文件。</div>
       </div>
 
-      <AiStudioImport />
+      <ChatImport />
 
       <div className="card">
         <div className="card-title">回收站</div>

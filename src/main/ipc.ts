@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, session, shell } from 'electron'
 import { promises as fs } from 'node:fs'
-import { dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import type { MainDiagramKind } from '@shared/diagrams'
 import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
 import { macLightsPosition } from '@shared/platform'
@@ -23,6 +23,7 @@ import { getProvider } from './providers'
 import { expiredDeepSeekFiles } from './providers/deepseek'
 import * as files from './files'
 import * as storage from './storage'
+import { readZip } from './zip'
 
 const activeRequests = new Map<string, AbortController>()
 let lastSaveDir = ''
@@ -227,6 +228,33 @@ export function registerIpc(): void {
     }
     await fs.writeFile(filePath, JSON.stringify(backup), 'utf8')
     return filePath
+  })
+
+  // 从其他程序导入会话：选择导出的文件，读出内容交给渲染进程解析
+  ipcMain.handle('import:pickMarkdown', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
+      title: '选择 .md 文件',
+      filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
+      properties: ['openFile']
+    })
+    if (canceled || !filePaths[0]) return null
+    return { name: basename(filePaths[0]), text: await fs.readFile(filePaths[0], 'utf8') }
+  })
+
+  ipcMain.handle('import:pickZip', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
+      title: '选择 .zip 文件',
+      filters: [{ name: 'Zip', extensions: ['zip'] }],
+      properties: ['openFile']
+    })
+    if (canceled || !filePaths[0]) return null
+    // 只读会话所在的 JSON 文件（不读其中的账号信息 user.json）
+    const entries = readZip(await fs.readFile(filePaths[0]), (n) => /\.json$/i.test(n) && !/(^|\/)user\.json$/i.test(n))
+    const files: Record<string, string> = {}
+    for (const [name, data] of entries) files[name] = data.toString('utf8')
+    return { name: basename(filePaths[0]), files }
   })
 
   ipcMain.handle('data:import', async (e) => {

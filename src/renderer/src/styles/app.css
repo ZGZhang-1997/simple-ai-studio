@@ -1999,7 +1999,10 @@ body.resizing .toc-resizer.active {
   align-self: flex-start;
   min-width: 16rem;
 }
-/* 粘贴 Google AI Studio 会话的文本框 */
+/* 从他处导入会话：来源选择、粘贴 Google AI Studio 会话的文本框 */
+.import-source {
+  max-width: 14rem;
+}
 .import-text {
   min-height: 7rem;
   max-height: 20rem;
