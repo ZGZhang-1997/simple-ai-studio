@@ -51,7 +51,6 @@ export default function AppearanceSettings(): React.JSX.Element {
             重置
           </button>
         </div>
-        <div className="field-hint">调整整个界面（侧边栏、对话、设置）的文字大小。</div>
       </div>
     </div>
   )

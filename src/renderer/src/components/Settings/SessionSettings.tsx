@@ -13,10 +13,7 @@ function TitleGenSettings(): React.JSX.Element {
 
   return (
     <div className="card">
-      <div className="card-title">生成会话名</div>
-      <div className="field-hint">
-        点会话名右侧的魔法棒按钮，把该会话中的所有提问（不含回复和文件）发给下面的模型，生成建议的会话名。
-      </div>
+      <div className="card-title">生成会话名功能</div>
       <div className="field">
         <label>模型</label>
         <select
@@ -30,7 +27,7 @@ function TitleGenSettings(): React.JSX.Element {
       </div>
       <div className="field">
         <div className="field-label-row">
-          <label>系统提示词</label>
+          <label>生成会话名所用系统提示词</label>
           {gen.prompt !== DEFAULT_TITLE_PROMPT && (
             <button className="mini-btn" onClick={() => set({ prompt: DEFAULT_TITLE_PROMPT })}>
               <RotateCcw size="0.9em" />

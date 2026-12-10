@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { ClipboardPaste, Download, FolderOpen, Upload } from 'lucide-react'
 import type { TrashRetention } from '@shared/types'
 import { parseAiStudioMarkdown } from '@shared/aiStudioImport'
-import { IS_MAC } from '../../lib/platform'
 import {
   expiredTrash,
   flushAll,
@@ -87,7 +86,6 @@ function AiStudioImport(): React.JSX.Element {
 
 export default function DataSettings(): React.JSX.Element {
   const dataDir = useApp((s) => s.dataDir)
-  const count = useApp((s) => s.tree.sessions.length)
   const retention = useApp((s) => s.settings.trash.retention)
 
   const changeRetention = async (v: TrashRetention): Promise<void> => {
@@ -116,17 +114,6 @@ export default function DataSettings(): React.JSX.Element {
               <FolderOpen size="1em" /> 打开
             </button>
           </div>
-          {IS_MAC ? (
-            <div className="field-hint">
-              共 {count} 个会话。所有数据都在上面的文件夹中，与程序分开存放：更新时直接用新版程序替换旧版即可，会话不受影响。
-              换电脑时可用下方的「导出备份」和「导入备份」。
-            </div>
-          ) : (
-            <div className="field-hint">
-              共 {count} 个会话。所有数据都在程序文件夹的 UserData 中，移动或备份时请带上整个程序文件夹。
-              更新时把新版压缩包解压覆盖到原文件夹即可；不要先删除旧文件夹，否则会话会一起被删除。
-            </div>
-          )}
         </div>
         <div className="row-actions">
           <button
