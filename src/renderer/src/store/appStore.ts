@@ -256,17 +256,30 @@ async function loadForTab(id: string): Promise<void> {
   }))
 }
 
+/** 「最近」栏记下的会话数（显示其中仍在目录中的前 RECENT_SHOW 个） */
+const RECENT_KEEP = 20
+export const RECENT_SHOW = 5
+
+/** 会话被正式打开（固定打开、预览转为固定、切换到固定的标签页）：排到「最近」栏的最前 */
+function noteRecent(id: string): void {
+  const r = get().settings.ui.recentSessions
+  if (r[0] !== id) updateUi({ recentSessions: [id, ...r.filter((x) => x !== id)].slice(0, RECENT_KEEP) })
+}
+
+/** 展开或收起「最近」栏 */
+export function toggleRecent(): void {
+  updateUi({ recentCollapsed: !get().settings.ui.recentCollapsed })
+}
+
 /** 打开会话为固定的标签页（已在预览中的转为固定） */
 export async function openTab(id: string): Promise<void> {
+  if (!get().settings.ui.openTabs.includes(id)) await loadForTab(id)
+  // 读取完再转为固定：读取期间可能被单击预览打开（快速双击时）
   pinTab(id)
-  if (get().settings.ui.openTabs.includes(id)) {
-    updateUi({ activeTab: id })
-    return
-  }
-  await loadForTab(id)
   const ui = get().settings.ui
   if (!ui.openTabs.includes(id)) updateUi({ openTabs: [...ui.openTabs, id], activeTab: id })
   else updateUi({ activeTab: id })
+  noteRecent(id)
 }
 
 /**
@@ -277,11 +290,14 @@ export async function openTab(id: string): Promise<void> {
 export async function openPreview(id: string): Promise<void> {
   if (get().settings.ui.openTabs.includes(id)) {
     updateUi({ activeTab: id })
+    if (get().preview !== id) noteRecent(id)
     const prev = get().preview
     if (prev && prev !== id) releaseTab(prev)
     return
   }
   await loadForTab(id)
+  // 读取期间已被打开（如快速双击时已固定打开）：不再改为预览
+  if (get().settings.ui.openTabs.includes(id)) return
   const prev = get().preview
   const tabs = get().settings.ui.openTabs.filter((t) => t !== id)
   const i = prev ? tabs.indexOf(prev) : -1
@@ -294,12 +310,16 @@ export async function openPreview(id: string): Promise<void> {
 
 /** 切换到已打开的标签页（预览中的保持预览） */
 export function activateTab(id: string): void {
-  if (get().settings.ui.openTabs.includes(id)) updateUi({ activeTab: id })
+  if (!get().settings.ui.openTabs.includes(id)) return
+  updateUi({ activeTab: id })
+  if (get().preview !== id) noteRecent(id)
 }
 
 /** 预览中的标签页转为固定的标签页 */
 export function pinTab(id: string): void {
-  if (get().preview === id) set({ preview: null })
+  if (get().preview !== id) return
+  set({ preview: null })
+  noteRecent(id)
 }
 
 /** 没有任何对话的会话（内容文件缺失或损坏的不算） */
@@ -535,7 +555,7 @@ export function createFolder(parentId: string | null, name = '新建文件夹'):
   const id = newId()
   const folder: Folder = { id, name, parentId, createdAt: Date.now() }
   updateTree((t) => ({ ...t, folders: [...t.folders, folder] }))
-  // 排在同级的最前面（最外层排在「未分类」之后）
+  // 排在同级的最前面
   placeEntry('folder', id, parentId, firstKey(parentId, `f:${id}`))
   if (parentId) expandFolder(parentId)
   return id
@@ -866,7 +886,7 @@ export async function purgeExpiredTrash(): Promise<void> {
   )
 }
 
-/** container 中排在最前的一项（不算 self 和「未分类」）；用于放入时排到最前 */
+/** container 中排在最前的一项（不算 self 和「未分类」）；用于放入时排到最前（最外层的「未分类」始终在最后） */
 function firstKey(container: string | null, self: string): string | null {
   const first = childEntries(get().tree, container).find(
     (e) => entryKey(e) !== self && !(e.kind === 'folder' && e.item.id === UNCATEGORIZED_ID)
@@ -885,7 +905,7 @@ export function canMoveFolder(tree: Tree, id: string, parentId: string | null): 
   return !parentId || !descendantFolderIds(tree, id).has(parentId)
 }
 
-/** 放入文件夹（或最外层）：排在最前面（最外层排在「未分类」之后） */
+/** 放入文件夹（或最外层）：排在最前面 */
 export function moveFolder(id: string, parentId: string | null): boolean {
   return placeEntry('folder', id, parentId, firstKey(parentId, `f:${id}`))
 }
@@ -908,12 +928,12 @@ export const entryKey = (e: { kind: 'folder' | 'session'; item?: { id: string };
   `${e.kind === 'folder' ? 'f' : 's'}:${e.item?.id ?? e.id}`
 
 /**
- * 显示顺序：「未分类」始终在最前；没有排序位置的（新建或刚放入的）在前，其后按拖动排出的位置；
+ * 显示顺序：「未分类」始终在最后；没有排序位置的（新建或刚放入的）在前，其后按拖动排出的位置；
  * 都没有排序位置时文件夹在前（按名称），会话在后（按创建时间，新的在前）
  */
 export function compareEntries(a: TreeEntry, b: TreeEntry): number {
-  if (a.kind === 'folder' && a.item.id === UNCATEGORIZED_ID) return -1
-  if (b.kind === 'folder' && b.item.id === UNCATEGORIZED_ID) return 1
+  if (a.kind === 'folder' && a.item.id === UNCATEGORIZED_ID) return 1
+  if (b.kind === 'folder' && b.item.id === UNCATEGORIZED_ID) return -1
   const o = compareOrder(a.item, b.item)
   if (o !== null) return o
   if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1
@@ -938,7 +958,7 @@ export function canPlace(tree: Tree, kind: 'folder' | 'session', id: string, con
 
 /**
  * 拖动排序：把文件夹或会话移到 container 中，排在 beforeKey（entryKey）那一项之前，null 为最后。
- * 同一文件夹中的文件夹和会话一起按新顺序编号；「未分类」始终在最前。
+ * 同一文件夹中的文件夹和会话一起按新顺序编号；「未分类」始终在最后（排在它之前即排到最后）。
  */
 export function placeEntry(
   kind: 'folder' | 'session',
@@ -961,7 +981,7 @@ export function placeEntry(
     const list = childEntries(t, container).filter(
       (e) => entryKey(e) !== self && !(e.kind === 'folder' && e.item.id === UNCATEGORIZED_ID)
     )
-    const i = beforeKey === `f:${UNCATEGORIZED_ID}` ? 0 : beforeKey ? list.findIndex((e) => entryKey(e) === beforeKey) : -1
+    const i = beforeKey ? list.findIndex((e) => entryKey(e) === beforeKey) : -1
     list.splice(i < 0 ? list.length : i, 0, moving)
     const order = new Map(list.map((e, k) => [entryKey(e), k]))
     return {

@@ -78,7 +78,16 @@ export const defaultSettings = (): Settings => ({
   titleGen: { providerId: '', model: '', prompt: DEFAULT_TITLE_PROMPT },
   diagrams: { plantumlOnline: true, plantumlServer: DEFAULT_PLANTUML_SERVER },
   trash: { retention: '3m' },
-  ui: { openTabs: [], activeTab: null, sidebarWidth: 260, sidebarCollapsed: false, tocWidth: TOC_WIDTH.default, collapsedFolders: [] }
+  ui: {
+    openTabs: [],
+    activeTab: null,
+    sidebarWidth: 260,
+    sidebarCollapsed: false,
+    tocWidth: TOC_WIDTH.default,
+    collapsedFolders: [],
+    recentSessions: [],
+    recentCollapsed: false
+  }
 })
 
 export const defaultTree = (): Tree => ({

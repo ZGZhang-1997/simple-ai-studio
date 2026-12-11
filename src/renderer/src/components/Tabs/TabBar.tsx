@@ -24,7 +24,7 @@ function Tab({ id }: { id: string }): React.JSX.Element {
       ref={ref}
       className={`tab${active ? ' active' : ''}${preview ? ' preview' : ''}${over ? ' drop-before' : ''}`}
       title={preview ? `${title}（预览中，双击标签固定）` : title}
-      // 双击：预览中的固定下来，并在左侧目录中定位这个会话（只展开它所在的文件夹及上级）
+      // 双击：预览中的固定下来，并在左侧目录中定位这个会话（只展开它所在的文件夹及上级；不算「最近」栏中的那一行）
       onDoubleClick={() => {
         pinTab(id)
         revealSession(id)

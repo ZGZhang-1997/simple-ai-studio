@@ -282,6 +282,10 @@ export interface Settings {
     /** 回复左侧目录的宽度（px） */
     tocWidth: number
     collapsedFolders: string[]
+    /** 左侧「最近」栏：最近正式打开的会话，新的在前 */
+    recentSessions: string[]
+    /** 「最近」栏是否收起 */
+    recentCollapsed: boolean
   }
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Folder as FolderIcon, FolderOpen, Inbox, LoaderCircle } from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderOpen, History, Inbox, LoaderCircle } from 'lucide-react'
 import { UNCATEGORIZED_ID, type Folder, type SessionMeta, type Tree } from '@shared/types'
 import {
   canMoveFolder,
@@ -15,9 +15,11 @@ import {
   openTab,
   placeEntry,
   entryKey,
+  RECENT_SHOW,
   renameFolder,
   renameSession,
   toggleFolder,
+  toggleRecent,
   trashFolder,
   trashSession,
   useApp,
@@ -194,17 +196,22 @@ const guideStyle = (depth: number): React.CSSProperties =>
 function SessionNode({
   meta,
   depth,
-  siblings
+  siblings,
+  recent
 }: {
   meta: SessionMeta
   depth: number
   /** 同一文件夹中按显示顺序排列的文件夹和会话 */
   siblings: TreeEntry[]
+  /** 显示在「最近」栏中：只是显示，不能拖动、不接受拖放，右键菜单没有「移动到」 */
+  recent?: boolean
 }): React.JSX.Element {
   const active = useApp((s) => s.settings.ui.activeTab === meta.id)
   const streaming = useApp((s) => !!s.streams[meta.id])
   const tree = useApp((s) => s.tree)
-  const renaming = useUi((s) => s.renamingId === meta.id)
+  // 同一会话在「最近」栏和所在文件夹中各有一行，重命名只在操作的那一行进行
+  const renameKey = recent ? `recent:${meta.id}` : meta.id
+  const renaming = useUi((s) => s.renamingId === renameKey)
   const selected = useUi((s) => s.selected?.id === meta.id)
   const { setRenaming, openMenu, select } = useUi.getState()
   const key = `s:${meta.id}`
@@ -227,13 +234,17 @@ function SessionNode({
     e.stopPropagation()
     openMenu(e.clientX, e.clientY, [
       { label: '打开', onClick: () => void openTab(meta.id) },
-      { label: '重命名', onClick: () => setRenaming(meta.id) },
+      { label: '重命名', onClick: () => setRenaming(renameKey) },
       ...(meta.temporary ? [{ label: '转为正式会话', onClick: () => makeSessionPermanent(meta.id) }] : []),
-      moveToMenu(
-        tree,
-        (fid) => moveSession(meta.id, fid),
-        (fid) => fid === meta.folderId
-      ),
+      ...(recent
+        ? []
+        : [
+            moveToMenu(
+              tree,
+              (fid) => moveSession(meta.id, fid),
+              (fid) => fid === meta.folderId
+            )
+          ]),
       { separator: true },
       { label: '删除（移到回收站）', danger: true, onClick: () => trashSession(meta.id) }
     ])
@@ -242,16 +253,20 @@ function SessionNode({
   return (
     <div
       className={`tree-row session-row${active ? ' active' : ''}${selected ? ' selected' : ''}${zoneClass(zone)}`}
-      data-session={meta.id}
       style={rowStyle(depth)}
-      draggable={!renaming}
-      onDragStart={(e) => {
-        dragItem = { kind: 'session', id: meta.id }
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', meta.title)
-      }}
-      onDragEnd={() => (dragItem = null)}
-      {...handlers}
+      {...(recent
+        ? { 'data-recent-session': meta.id }
+        : {
+            'data-session': meta.id,
+            draggable: !renaming,
+            onDragStart: (e: React.DragEvent) => {
+              dragItem = { kind: 'session', id: meta.id }
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', meta.title)
+            },
+            onDragEnd: () => (dragItem = null),
+            ...handlers
+          })}
       onFocus={() => select({ kind: 'session', id: meta.id })}
       onClick={() => {
         select({ kind: 'session', id: meta.id })
@@ -260,7 +275,7 @@ function SessionNode({
       onDoubleClick={() => void openAndFocus(meta.id)}
       onContextMenu={onMenu}
       onKeyDown={(e) => {
-        if (e.key === 'F2') setRenaming(meta.id)
+        if (e.key === 'F2') setRenaming(renameKey)
         if (e.key === 'Enter') void openAndFocus(meta.id)
       }}
       tabIndex={0}
@@ -322,8 +337,8 @@ function FolderNode({
       if (dragItem.kind === 'session') {
         if (isUncat || folder.parentId === null) z = 'into'
       } else if (isUncat) {
-        // 「未分类」始终在最前，也不能有子文件夹：只能插到它后面
-        if (z !== 'after') return null
+        // 「未分类」始终在最后，也不能有子文件夹：只能插到它前面
+        z = 'before'
       }
       return canPlace(tree, dragItem.kind, dragItem.id, z === 'into' ? folder.id : folder.parentId) ? z : null
     },
@@ -433,6 +448,56 @@ function FolderNode({
   )
 }
 
+/** 「最近」栏：最近正式打开的会话（只是显示，不影响它们在文件夹中的位置） */
+function RecentSection(): React.JSX.Element {
+  const collapsed = useApp((s) => s.settings.ui.recentCollapsed)
+  const recentIds = useApp((s) => s.settings.ui.recentSessions)
+  const sessions = useApp((s) => s.tree.sessions)
+  const metas = useMemo(() => {
+    const byId = new Map(sessions.map((m) => [m.id, m]))
+    return recentIds
+      .map((id) => byId.get(id))
+      .filter((m): m is SessionMeta => !!m)
+      .slice(0, RECENT_SHOW)
+  }, [recentIds, sessions])
+
+  return (
+    <div
+      className="tree-folder tree-recent"
+      // 不接受拖放（也不交给目录树的空白处）
+      onDragOver={(e) => e.stopPropagation()}
+      onDrop={(e) => e.stopPropagation()}
+    >
+      <div
+        className="tree-row folder-row recent-row"
+        style={rowStyle(0)}
+        onClick={toggleRecent}
+        onContextMenu={(e) => {
+          // 暂时没有右键菜单
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
+        <ChevronRight className={`tree-chevron${collapsed ? '' : ' open'}`} size="1em" />
+        <History className="tree-icon" size="1em" />
+        <span className="tree-label">最近</span>
+      </div>
+      {!collapsed && (
+        <div className="tree-children" style={guideStyle(0)}>
+          {metas.map((m) => (
+            <SessionNode key={m.id} meta={m} depth={1} siblings={[]} recent />
+          ))}
+          {metas.length === 0 && (
+            <div className="tree-empty" style={indentStyle(2)}>
+              空
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function FolderTree(): React.JSX.Element {
   const tree = useApp((s) => s.tree)
   const index = useIndex(tree)
@@ -489,6 +554,7 @@ export default function FolderTree(): React.JSX.Element {
         dragItem = null
       }}
     >
+      <RecentSection />
       {roots.map(
         (k) =>
           k.kind === 'folder' && <FolderNode key={k.item.id} folder={k.item} depth={0} index={index} siblings={roots} />
