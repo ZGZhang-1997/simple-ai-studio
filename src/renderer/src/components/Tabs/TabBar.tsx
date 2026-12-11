@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, MessageSquare, MessageSquareDashed, Plus, X } from 'lucide-react'
-import { activateTab, closeTabs, createSession, moveTab, pinTab, useApp } from '../../store/appStore'
+import { activateTab, closeTabs, createSession, moveTab, pinTab, revealSession, useApp } from '../../store/appStore'
 import { useUi } from '../../store/uiStore'
 
 let dragTab: string | null = null
@@ -24,7 +24,14 @@ function Tab({ id }: { id: string }): React.JSX.Element {
       ref={ref}
       className={`tab${active ? ' active' : ''}${preview ? ' preview' : ''}${over ? ' drop-before' : ''}`}
       title={preview ? `${title}（预览中，双击标签固定）` : title}
-      onDoubleClick={() => pinTab(id)}
+      // 双击：预览中的固定下来，并在左侧目录中定位这个会话（只展开它所在的文件夹及上级）
+      onDoubleClick={() => {
+        pinTab(id)
+        revealSession(id)
+        requestAnimationFrame(() =>
+          document.querySelector(`.session-row[data-session="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+        )
+      }}
       draggable
       onDragStart={(e) => {
         dragTab = id

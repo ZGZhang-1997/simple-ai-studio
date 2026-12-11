@@ -423,25 +423,62 @@ export function expandFolder(id: string): void {
   if (c.includes(id)) updateUi({ collapsedFolders: c.filter((f) => f !== id) })
 }
 
+/** 用户手动展开或折叠文件夹 */
 export function toggleFolder(id: string): void {
   const c = get().settings.ui.collapsedFolders
+  resetFoldCycle()
   updateUi({ collapsedFolders: c.includes(id) ? c.filter((f) => f !== id) : [...c, id] })
 }
 
-/** 距上次按键超过该时间，再按视为第一次按 */
-const FOLD_CYCLE_RESET_MS = 10_000
-let foldCycle = { level: 0, at: -Infinity }
-
-/** 依次：全部折叠 → 展开第一层 → 展开前两层 → … → 全部展开 → 全部折叠 */
-export function cycleFolderLevels(): void {
+/** 在左侧目录中定位会话：只展开它所在的文件夹及所有上级文件夹，其余文件夹全部折叠 */
+export function revealSession(id: string): void {
   const { tree } = get()
+  const meta = tree.sessions.find((m) => m.id === id)
+  if (!meta) return
+  const keep = new Set(ancestorChain(tree, meta.folderId).map((f) => f.id))
+  resetFoldCycle()
+  updateUi({ collapsedFolders: tree.folders.filter((f) => !keep.has(f.id)).map((f) => f.id) })
+}
+
+/**
+ * 「全部折叠，连续点击逐层展开」按钮的进度。距上次按键超过 FOLD_CYCLE_RESET_MS，
+ * 或期间文件夹的展开、折叠状态被改动过（手动点文件夹、双击标签定位会话等），再按视为第一次按
+ */
+const FOLD_CYCLE_RESET_MS = 10_000
+let foldCycle = { level: 0, at: -Infinity, state: '' }
+
+function resetFoldCycle(): void {
+  foldCycle = { level: 0, at: -Infinity, state: '' }
+}
+
+/** 折叠状态的比较用：现存文件夹中折叠的那些 */
+function foldState(tree: Tree, collapsed: string[]): string {
+  const c = new Set(collapsed)
+  return tree.folders
+    .filter((f) => c.has(f.id))
+    .map((f) => f.id)
+    .sort()
+    .join('|')
+}
+
+/**
+ * 依次：全部折叠 → 展开第一层 → 展开前两层 → … → 全部展开 → 全部折叠。
+ * 第一次按时若已经全部折叠，直接展开第一层（否则按了看不出变化）
+ */
+export function cycleFolderLevels(): void {
+  const { tree, settings } = get()
   const depths = tree.folders.map((f) => ({ id: f.id, depth: ancestorChain(tree, f.id).length }))
-  const maxDepth = Math.max(...depths.map((d) => d.depth))
+  const maxDepth = Math.max(0, ...depths.map((d) => d.depth))
+  const collapsedAt = (level: number): string[] => depths.filter((d) => d.depth > level).map((d) => d.id)
   const now = performance.now()
-  let level = now - foldCycle.at > FOLD_CYCLE_RESET_MS ? 0 : foldCycle.level + 1
+  const current = foldState(tree, settings.ui.collapsedFolders)
+  const first = now - foldCycle.at > FOLD_CYCLE_RESET_MS || current !== foldCycle.state
+  let level = first ? 0 : foldCycle.level + 1
   if (level > maxDepth) level = 0
-  foldCycle = { level, at: now }
-  updateUi({ collapsedFolders: depths.filter((d) => d.depth > level).map((d) => d.id) })
+  if (first && maxDepth > 0 && foldState(tree, collapsedAt(0)) === current) level = 1
+  const collapsedFolders = collapsedAt(level)
+  foldCycle = { level, at: now, state: foldState(tree, collapsedFolders) }
+  updateUi({ collapsedFolders })
 }
 
 export async function createSession(folderId: string = UNCATEGORIZED_ID, temporary = false): Promise<string> {

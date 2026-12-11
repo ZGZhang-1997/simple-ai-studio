@@ -242,6 +242,7 @@ function SessionNode({
   return (
     <div
       className={`tree-row session-row${active ? ' active' : ''}${selected ? ' selected' : ''}${zoneClass(zone)}`}
+      data-session={meta.id}
       style={rowStyle(depth)}
       draggable={!renaming}
       onDragStart={(e) => {
