@@ -443,10 +443,10 @@ export function expandFolder(id: string): void {
   if (c.includes(id)) updateUi({ collapsedFolders: c.filter((f) => f !== id) })
 }
 
-/** 用户手动展开或折叠文件夹 */
+/** 用户手动展开或折叠文件夹（「未分类」不在逐层展开的范围内，展开或折叠它不影响按钮的进度） */
 export function toggleFolder(id: string): void {
   const c = get().settings.ui.collapsedFolders
-  resetFoldCycle()
+  if (id !== UNCATEGORIZED_ID) resetFoldCycle()
   updateUi({ collapsedFolders: c.includes(id) ? c.filter((f) => f !== id) : [...c, id] })
 }
 
@@ -461,7 +461,7 @@ export function revealSession(id: string): void {
 }
 
 /**
- * 「全部折叠，连续点击逐层展开」按钮的进度。距上次按键超过 FOLD_CYCLE_RESET_MS，
+ * 「将文件夹全部折叠，继续点击则逐层展开」按钮的进度（只管文件夹，不含「最近」和「未分类」）。距上次按键超过 FOLD_CYCLE_RESET_MS，
  * 或期间文件夹的展开、折叠状态被改动过（手动点文件夹、双击标签定位会话等），再按视为第一次按
  */
 const FOLD_CYCLE_RESET_MS = 10_000
@@ -471,11 +471,11 @@ function resetFoldCycle(): void {
   foldCycle = { level: 0, at: -Infinity, state: '' }
 }
 
-/** 折叠状态的比较用：现存文件夹中折叠的那些 */
+/** 折叠状态的比较用：现存文件夹中折叠的那些（不含「未分类」） */
 function foldState(tree: Tree, collapsed: string[]): string {
   const c = new Set(collapsed)
   return tree.folders
-    .filter((f) => c.has(f.id))
+    .filter((f) => f.id !== UNCATEGORIZED_ID && c.has(f.id))
     .map((f) => f.id)
     .sort()
     .join('|')
@@ -483,11 +483,13 @@ function foldState(tree: Tree, collapsed: string[]): string {
 
 /**
  * 依次：全部折叠 → 展开第一层 → 展开前两层 → … → 全部展开 → 全部折叠。
- * 第一次按时若已经全部折叠，直接展开第一层（否则按了看不出变化）
+ * 第一次按时若已经全部折叠，直接展开第一层（否则按了看不出变化）。「未分类」保持原样
  */
 export function cycleFolderLevels(): void {
   const { tree, settings } = get()
-  const depths = tree.folders.map((f) => ({ id: f.id, depth: ancestorChain(tree, f.id).length }))
+  const depths = tree.folders
+    .filter((f) => f.id !== UNCATEGORIZED_ID)
+    .map((f) => ({ id: f.id, depth: ancestorChain(tree, f.id).length }))
   const maxDepth = Math.max(0, ...depths.map((d) => d.depth))
   const collapsedAt = (level: number): string[] => depths.filter((d) => d.depth > level).map((d) => d.id)
   const now = performance.now()
@@ -498,6 +500,7 @@ export function cycleFolderLevels(): void {
   if (first && maxDepth > 0 && foldState(tree, collapsedAt(0)) === current) level = 1
   const collapsedFolders = collapsedAt(level)
   foldCycle = { level, at: now, state: foldState(tree, collapsedFolders) }
+  if (settings.ui.collapsedFolders.includes(UNCATEGORIZED_ID)) collapsedFolders.push(UNCATEGORIZED_ID)
   updateUi({ collapsedFolders })
 }
 

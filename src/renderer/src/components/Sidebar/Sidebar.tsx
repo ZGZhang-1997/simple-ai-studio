@@ -70,7 +70,7 @@ export default function Sidebar(): React.JSX.Element {
           <button className="icon-btn" title="新建文件夹" onClick={onNewFolder}>
             <FolderPlus size="1.05em" />
           </button>
-          <button className="icon-btn" title="全部折叠，连续点击逐层展开" onClick={cycleFolderLevels}>
+          <button className="icon-btn" title="将文件夹全部折叠，继续点击则逐层展开" onClick={cycleFolderLevels}>
             <ListCollapse size="1.05em" />
           </button>
         </div>
