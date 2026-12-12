@@ -148,7 +148,13 @@ export function registerIpc(): void {
     return text
   })
 
-  ipcMain.handle('files:pick', (e) => files.pickFiles(BrowserWindow.fromWebContents(e.sender)))
+  ipcMain.handle('files:pick', (e, dir: unknown) =>
+    files.pickFiles(BrowserWindow.fromWebContents(e.sender), typeof dir === 'string' ? dir : undefined)
+  )
+  ipcMain.handle('files:addDropped', (_e, paths: unknown) => {
+    if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string' && p)) throw new Error('文件路径无效')
+    return files.addDroppedFiles(paths.slice(0, 200))
+  })
   ipcMain.handle('files:import', (_e, sessionId: string, pending: PendingFile[]) =>
     files.importFiles(sessionId, pending)
   )

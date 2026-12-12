@@ -1,5 +1,6 @@
+import { useEffect } from 'react'
 import { CheckCircle2, XCircle } from 'lucide-react'
-import { useApp } from '../../store/appStore'
+import { markUpdateSeen, useApp } from '../../store/appStore'
 import { askRestart, checkForUpdate, downloadUpdate, useUpdate } from '../../store/updateStore'
 
 const mb = (n: number): string => (n / 1048576).toFixed(1)
@@ -96,6 +97,11 @@ function UpdateStatus(): React.JSX.Element | null {
 export default function AboutSettings(): React.JSX.Element {
   const version = useApp((s) => s.version)
   const phase = useUpdate((s) => s.phase)
+  // 看过「关于」：这个新版本不再显示红点
+  const newVersion = useUpdate((s) => s.next?.version)
+  useEffect(() => {
+    if (newVersion) markUpdateSeen(newVersion)
+  }, [newVersion])
   const busy = phase === 'checking' || phase === 'downloading' || phase === 'extracting'
   return (
     <div className="form">

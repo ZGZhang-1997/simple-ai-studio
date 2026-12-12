@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type { Api, AuxWindowAction, AuxWindowData, ChatEvent, UpdateProgress } from '../shared/types'
 import type { AppMenuCommand } from '../shared/platform'
 
@@ -31,7 +31,9 @@ const api: Api = {
   htmlPreview: (html) => ipcRenderer.invoke('render:htmlPreview', html),
   fetchText: (url) => ipcRenderer.invoke('net:fetchText', url),
   saveImage: (name, variants) => ipcRenderer.invoke('file:saveImage', name, variants),
-  pickFiles: () => ipcRenderer.invoke('files:pick'),
+  pickFiles: (dir) => ipcRenderer.invoke('files:pick', dir),
+  addDroppedFiles: (paths) => ipcRenderer.invoke('files:addDropped', paths),
+  pathForFile: (file) => webUtils.getPathForFile(file),
   importFiles: (sessionId, files) => ipcRenderer.invoke('files:import', sessionId, files),
   deleteFiles: (sessionId, ids) => ipcRenderer.invoke('files:delete', sessionId, ids),
   openPickedFile: (path) => ipcRenderer.invoke('files:openPicked', path),

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { FILE_LIMITS, FILE_TYPES, fmtSize } from '@shared/attachments'
 import type { Attachment, ExpiredFile, PendingFile } from '@shared/types'
 import { getDataDir } from './storage'
@@ -59,19 +59,19 @@ async function classify(path: string): Promise<PendingFile> {
 /** 选择过的文件路径：只允许打开这些（发送前预览） */
 const picked = new Set<string>()
 
-export async function pickFiles(win: BrowserWindow | null): Promise<{ files: PendingFile[]; errors: string[] }> {
-  const opts: Electron.OpenDialogOptions = { title: '选择要发送的文件', properties: ['openFile', 'multiSelections'] }
-  // 环境变量 SAS_TEST_PICK_FILES（以 | 分隔的路径）代替选择对话框，仅用于测试
-  const test = process.env['SAS_TEST_PICK_FILES']
-  const { canceled, filePaths } = test
-    ? { canceled: false, filePaths: test.split('|') }
-    : win
-      ? await dialog.showOpenDialog(win, opts)
-      : await dialog.showOpenDialog(opts)
+async function isDir(p: string): Promise<boolean> {
+  try {
+    return (await fs.stat(p)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** 检查一组文件，可以发送的记为选择过的文件 */
+async function addPaths(paths: string[]): Promise<{ files: PendingFile[]; errors: string[] }> {
   const files: PendingFile[] = []
   const errors: string[] = []
-  if (canceled) return { files, errors }
-  for (const p of filePaths) {
+  for (const p of paths) {
     try {
       files.push(await classify(p))
       picked.add(p)
@@ -80,6 +80,32 @@ export async function pickFiles(win: BrowserWindow | null): Promise<{ files: Pen
     }
   }
   return { files, errors }
+}
+
+/** 从程序外拖入发送框的文件 */
+export async function addDroppedFiles(paths: string[]): Promise<{ files: PendingFile[]; errors: string[] }> {
+  return addPaths(paths)
+}
+
+/**
+ * 选择要发送的文件。defaultDir：打开时显示的文件夹（上次选择文件的位置，不存在时由系统决定）；
+ * 返回的 dir 为这次选择的文件所在的文件夹（取消时为 null）
+ */
+export async function pickFiles(
+  win: BrowserWindow | null,
+  defaultDir?: string
+): Promise<{ files: PendingFile[]; errors: string[]; dir: string | null }> {
+  const opts: Electron.OpenDialogOptions = { title: '选择要发送的文件', properties: ['openFile', 'multiSelections'] }
+  if (defaultDir && (await isDir(defaultDir))) opts.defaultPath = defaultDir
+  // 环境变量 SAS_TEST_PICK_FILES（以 | 分隔的路径）代替选择对话框，仅用于测试
+  const test = process.env['SAS_TEST_PICK_FILES']
+  const { canceled, filePaths } = test
+    ? { canceled: false, filePaths: test.split('|') }
+    : win
+      ? await dialog.showOpenDialog(win, opts)
+      : await dialog.showOpenDialog(opts)
+  if (canceled || !filePaths.length) return { files: [], errors: [], dir: null }
+  return { ...(await addPaths(filePaths)), dir: dirname(filePaths[0]) }
 }
 
 /** 发送时把文件复制到会话的文件夹（重新检查类别和大小） */

@@ -490,6 +490,46 @@ input[type='radio'] {
   background: var(--bg-hover);
   color: var(--text);
 }
+/* 有还没看过的新版本时「设置」「关于」上的提示点 */
+.update-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--danger);
+  flex-shrink: 0;
+}
+.foot-dot {
+  margin-left: auto;
+  margin-right: 0.15rem;
+}
+.rail-dot {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+}
+/* 从程序外拖入文件时盖在会话区上的提示框（不接收鼠标，拖放的目标仍是下面的会话区） */
+.file-drop-overlay {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  pointer-events: none;
+}
+.file-drop-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 100%;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-box);
+  background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
+  color: var(--accent);
+  font-size: 1.05rem;
+}
 
 /* ================= 主区域 / 标签栏 ================= */
 .main {

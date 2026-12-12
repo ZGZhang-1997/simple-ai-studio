@@ -266,6 +266,16 @@ function noteRecent(id: string): void {
   if (r[0] !== id) updateUi({ recentSessions: [id, ...r.filter((x) => x !== id)].slice(0, RECENT_KEEP) })
 }
 
+/** 记下选择要发送的文件时所在的文件夹 */
+export function setFileDialogDir(dir: string): void {
+  if (get().settings.ui.fileDialogDir !== dir) updateUi({ fileDialogDir: dir })
+}
+
+/** 在 设置 → 关于 中看过了新版本：不再显示提示红点 */
+export function markUpdateSeen(version: string): void {
+  if (get().settings.ui.seenUpdate !== version) updateUi({ seenUpdate: version })
+}
+
 /** 展开或收起「最近」栏 */
 export function toggleRecent(): void {
   updateUi({ recentCollapsed: !get().settings.ui.recentCollapsed })

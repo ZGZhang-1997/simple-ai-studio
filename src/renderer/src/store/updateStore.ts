@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { confirmDialog } from './uiStore'
+import { useApp } from './appStore'
 
 /** 检查到的新版本 */
 export interface NewVersion {
@@ -32,6 +33,13 @@ export const useUpdate = create<UpdateState>(() => ({
   total: 0,
   error: ''
 }))
+
+/** 是否有还没在 设置 → 关于 中看过的新版本（在「设置」「关于」上显示红点） */
+export function useHasUpdate(): boolean {
+  const version = useUpdate((s) => s.next?.version)
+  const seen = useApp((s) => s.settings.ui.seenUpdate)
+  return !!version && version !== seen
+}
 
 const busy = (): boolean => ['checking', 'downloading', 'extracting'].includes(useUpdate.getState().phase)
 

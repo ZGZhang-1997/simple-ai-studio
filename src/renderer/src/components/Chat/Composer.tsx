@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowUp, Paperclip, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
 import type { ChatParams, PendingFile } from '@shared/types'
 import { fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
-import { pinTab, sendMessage, stopGeneration, updateParams, useApp } from '../../store/appStore'
+import { pinTab, sendMessage, setFileDialogDir, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { isModKey, MOD_KEY } from '../../lib/platform'
 import { defaultParams } from '@shared/defaults'
 import { countCustomParams } from '@shared/providers'
@@ -62,15 +63,71 @@ export default function Composer({
       ? undefined
       : `当前模型（${provider?.name ?? params.providerId}）不支持此类文件${supportedText ? `；支持：${supportedText}` : ''}`
 
-  const addFiles = async (): Promise<void> => {
-    pinTab(sessionId)
-    const picked = await window.api.pickFiles()
+  /** 把选好或拖入的文件加到发送框（同一文件不重复添加） */
+  const addPicked = async (picked: { files: PendingFile[]; errors: string[] }): Promise<void> => {
     if (picked.files.length) {
       setFiles((prev) => [...prev, ...picked.files.filter((p) => !prev.some((x) => x.path === p.path))])
     }
     if (picked.errors.length) await alertDialog('以下文件无法添加', picked.errors.join('\n'))
     taRef.current?.focus()
   }
+
+  const addFiles = async (): Promise<void> => {
+    pinTab(sessionId)
+    // 打开时显示上次选择文件的文件夹
+    const picked = await window.api.pickFiles(useApp.getState().settings.ui.fileDialogDir || undefined)
+    if (picked.dir) setFileDialogDir(picked.dir)
+    await addPicked(picked)
+  }
+
+  /** 从程序外拖入文件：拖到会话区上方时显示提示框，松开后加到发送框 */
+  const [dropRect, setDropRect] = useState<DOMRect | null>(null)
+  const addPickedRef = useRef(addPicked)
+  addPickedRef.current = addPicked
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    /** 鼠标在会话区上且没有打开设置、回收站、对话框时，返回会话区的位置 */
+    const zone = (e: DragEvent): DOMRect | null => {
+      const ui = useUi.getState()
+      if (ui.settingsOpen || ui.trashOpen || ui.dialog) return null
+      const r = document.querySelector('.main-body')?.getBoundingClientRect()
+      if (!r) return null
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+      return inside ? r : null
+    }
+    // 在 document 的捕获阶段处理：先于目录树等处的拖放处理，晚于 App 中拒绝拖放的默认处理
+    const onOver = (e: DragEvent): void => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      const r = zone(e)
+      e.preventDefault()
+      e.dataTransfer.dropEffect = r ? 'copy' : 'none'
+      setDropRect(r)
+      // 拖出窗口或取消拖动后不再收到 dragover：隐藏提示框
+      clearTimeout(timer)
+      timer = setTimeout(() => setDropRect(null), 200)
+    }
+    const onDrop = (e: DragEvent): void => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      e.preventDefault()
+      clearTimeout(timer)
+      setDropRect(null)
+      if (!zone(e)) return
+      const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter(Boolean)
+      if (!paths.length) return
+      pinTab(sessionId)
+      void window.api
+        .addDroppedFiles(paths)
+        .then((r) => addPickedRef.current(r))
+        .catch((err) => alertDialog('无法添加文件', (err as Error).message))
+    }
+    document.addEventListener('dragover', onOver, true)
+    document.addEventListener('drop', onDrop, true)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('dragover', onOver, true)
+      document.removeEventListener('drop', onDrop, true)
+    }
+  }, [sessionId])
 
   useEffect(() => {
     // 从目录树单击打开时焦点留在目录树，这样可以直接按 Del 删除
@@ -139,6 +196,20 @@ export default function Composer({
 
   return (
     <div className="composer">
+      {/* 放在页面最外层：不受发送框的层级和鼠标设置影响，也不挡住拖放的目标 */}
+      {dropRect &&
+        createPortal(
+          <div
+            className="file-drop-overlay"
+            style={{ left: dropRect.left, top: dropRect.top, width: dropRect.width, height: dropRect.height }}
+          >
+            <div className="file-drop-hint">
+              <Paperclip size="1.1em" />
+              <span>松开鼠标，把文件添加到发送框</span>
+            </div>
+          </div>,
+          document.body
+        )}
       {missingKey && (
         <div className="composer-warn">
           <AlertTriangle size="1em" />

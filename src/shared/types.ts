@@ -286,6 +286,10 @@ export interface Settings {
     recentSessions: string[]
     /** 「最近」栏是否收起 */
     recentCollapsed: boolean
+    /** 上次选择要发送的文件时所在的文件夹（下次打开选择窗口时显示） */
+    fileDialogDir: string
+    /** 已在 设置 → 关于 中看过的新版本号（不再显示提示红点） */
+    seenUpdate: string
   }
 }
 
@@ -400,7 +404,12 @@ export interface Api {
   /** 弹出保存对话框保存图片；variants 是可选的格式（base64），返回保存的路径，取消时返回 null */
   saveImage(name: string, variants: { ext: string; data: string }[]): Promise<string | null>
   /** 选择要发送的文件；不支持或过大的文件在 errors 中说明 */
-  pickFiles(): Promise<{ files: PendingFile[]; errors: string[] }>
+  /** dir：打开时显示的文件夹；返回的 dir 为选择的文件所在的文件夹（取消时为 null） */
+  pickFiles(dir?: string): Promise<{ files: PendingFile[]; errors: string[]; dir: string | null }>
+  /** 检查从程序外拖入的文件 */
+  addDroppedFiles(paths: string[]): Promise<{ files: PendingFile[]; errors: string[] }>
+  /** 拖入的文件在本机上的路径（不是本机文件时为空字符串） */
+  pathForFile(file: File): string
   /** 把选择的文件复制到会话的文件夹，返回保存后的文件信息 */
   importFiles(sessionId: string, files: PendingFile[]): Promise<Attachment[]>
   deleteFiles(sessionId: string, ids: string[]): Promise<void>

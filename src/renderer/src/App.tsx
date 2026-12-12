@@ -90,6 +90,20 @@ export default function App(): React.JSX.Element {
 
   // 启动时检查一次更新（结果显示在 设置 → 关于）
   useEffect(() => void checkForUpdate(), [])
+  // 从程序外拖入文件：默认不接受（也不让窗口打开这个文件）；打开了会话时由发送框在会话区接收
+  useEffect(() => {
+    const reject = (e: DragEvent): void => {
+      if (!e.dataTransfer?.types.includes('Files')) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = 'none'
+    }
+    window.addEventListener('dragover', reject, true)
+    window.addEventListener('drop', reject, true)
+    return () => {
+      window.removeEventListener('dragover', reject, true)
+      window.removeEventListener('drop', reject, true)
+    }
+  }, [])
   // macOS 菜单中的「设置…」（⌘,）
   useEffect(() => window.api.onAppMenu((cmd) => cmd === 'settings' && useUi.getState().openSettings()), [])
   // 全屏时 macOS 隐藏红黄绿按钮：不再为它们让出位置

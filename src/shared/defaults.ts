@@ -86,7 +86,9 @@ export const defaultSettings = (): Settings => ({
     tocWidth: TOC_WIDTH.default,
     collapsedFolders: [],
     recentSessions: [],
-    recentCollapsed: false
+    recentCollapsed: false,
+    fileDialogDir: '',
+    seenUpdate: ''
   }
 })
 
