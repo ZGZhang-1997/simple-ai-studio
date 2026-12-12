@@ -1247,12 +1247,16 @@ body.resizing .toc-resizer.active {
   display: flex;
   align-items: center;
   gap: 0.15rem;
-  margin-top: 0.1rem;
+  /* 提问一行时，下面的按钮的上边缘到「收起」的下边缘为 --btn-edge */
+  margin-top: var(--btn-edge);
   min-height: 1.65rem;
 }
 .msg-time {
   font-size: 0.8rem;
   color: var(--text-3);
+  /* 数字与右侧按钮中的文字水平对齐（数字的字形比中文略偏下，上移一点） */
+  position: relative;
+  top: -0.055em;
 }
 .msg-model {
   margin-bottom: 0.4rem;
