@@ -507,14 +507,15 @@ input[type='radio'] {
   top: 0.35rem;
   right: 0.35rem;
 }
-/* 从程序外拖入文件时盖在会话区上的提示框（不接收鼠标，拖放的目标仍是下面的会话区） */
+/* 从程序外拖入文件时盖在会话区（会话名条以下）上的提示框（不接收鼠标，拖放的目标仍是下面的会话区）；
+   到会话区边界的距离是发送框到边界距离的一半 */
 .file-drop-overlay {
   position: fixed;
   z-index: 50;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0.75rem;
+  padding: calc(var(--chat-gap) / 2);
   pointer-events: none;
 }
 .file-drop-hint {
@@ -525,10 +526,10 @@ input[type='radio'] {
   width: 100%;
   height: 100%;
   border: 2px dashed var(--accent);
-  border-radius: var(--radius-box);
+  /* 与发送框的圆角同心 */
+  border-radius: calc(var(--radius-box) + var(--chat-gap) / 2);
   background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
   color: var(--accent);
-  font-size: 1.05rem;
 }
 
 /* ================= 主区域 / 标签栏 ================= */
@@ -964,11 +965,13 @@ body.dragging * {
   flex-direction: column;
   gap: 0.35rem;
 }
+/* 收起的一轮：「展开」到右、上边框的距离为 --turn-pad（一行时到下边框也是）；
+   文字行高与「展开」同高，文字（字形约 1em 高）到上、下、左边框的距离为 --turn-pad + 0.3rem */
 .turn.collapsed {
   flex-direction: row;
   align-items: flex-start;
   gap: 0.6rem;
-  padding: 0.45rem 0.6rem 0.45rem 0.75rem;
+  padding: var(--turn-pad) var(--turn-pad) var(--turn-pad) calc(var(--turn-pad) + 0.3rem);
   border: 1px solid var(--border);
   border-radius: var(--radius-box);
   background: var(--bg-user);
@@ -986,8 +989,10 @@ body.dragging * {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.55;
-  padding-top: 0.05rem;
+  line-height: 1.6;
+  /* 中文字形在行内略偏下，上移一点使文字到上、下边框的距离相同 */
+  position: relative;
+  top: -0.04em;
 }
 /* 不作为上下文传入的轮次：虚线边框和标签，只作记录 */
 .excluded-tag {
@@ -1001,7 +1006,7 @@ body.dragging * {
   white-space: nowrap;
 }
 .turn.collapsed .excluded-tag {
-  margin-top: 0.05rem;
+  margin-top: 0.125rem;
 }
 .user-foot .excluded-tag {
   margin-left: 0.5rem;
@@ -1028,7 +1033,7 @@ body.dragging * {
 }
 .collapsed-flag.error {
   color: var(--danger);
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
 }
 .expand-btn {
   display: inline-flex;
@@ -1038,7 +1043,8 @@ body.dragging * {
   height: 1.6rem;
   padding: 0 0.5rem;
   border: none;
-  border-radius: 1rem;
+  /* 与提问框的圆角同心 */
+  border-radius: calc(var(--radius-box) - 1px - var(--turn-pad));
   background: transparent;
   color: var(--accent);
   font-size: 0.8rem;
@@ -1055,7 +1061,18 @@ body.dragging * {
   background: var(--bg-user);
   border: 1px solid var(--border);
   border-radius: var(--radius-box);
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem var(--turn-pad);
+}
+/* 展开的提问：「收起」到右、上边框，「删除此轮问答」到右、下边框的距离都是 --turn-pad；
+   按钮的圆角与提问框同心 */
+.user-head > .mini-btn {
+  margin: calc(var(--turn-pad) - 0.5rem) calc(var(--turn-pad) - 0.75rem) 0 0;
+}
+.user-foot {
+  margin-right: calc(var(--turn-pad) - 0.75rem);
+}
+.user-msg .mini-btn {
+  border-radius: calc(var(--radius-box) - 1px - var(--turn-pad));
 }
 /* 展开的一轮：向下滚动时提问停在顶部（上边框与会话名条的下边线重合），直到这一轮整体滚出 */
 .user-sticky {
@@ -1244,7 +1261,7 @@ body.resizing .toc-resizer.active {
 }
 .dots.small {
   transform: scale(0.75);
-  margin-top: 0.5rem;
+  margin-top: 0.575rem;
 }
 @keyframes dots {
   from {
@@ -1610,7 +1627,7 @@ body.resizing .toc-resizer.active {
   align-items: center;
   gap: 0.2rem;
   flex-shrink: 0;
-  margin-top: 0.15rem;
+  margin-top: 0.125rem;
   color: var(--text-3);
   font-size: 0.8rem;
 }

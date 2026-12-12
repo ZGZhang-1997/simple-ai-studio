@@ -82,15 +82,16 @@ export default function Composer({
 
   /** 从程序外拖入文件：拖到会话区上方时显示提示框，松开后加到发送框 */
   const [dropRect, setDropRect] = useState<DOMRect | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const addPickedRef = useRef(addPicked)
   addPickedRef.current = addPicked
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    /** 鼠标在会话区上且没有打开设置、回收站、对话框时，返回会话区的位置 */
+    /** 鼠标在会话区（会话名条以下，含发送框）上且没有打开设置、回收站、对话框时，返回会话区的位置 */
     const zone = (e: DragEvent): DOMRect | null => {
       const ui = useUi.getState()
       if (ui.settingsOpen || ui.trashOpen || ui.dialog) return null
-      const r = document.querySelector('.main-body')?.getBoundingClientRect()
+      const r = rootRef.current?.closest('.chat')?.querySelector('.chat-scroll')?.getBoundingClientRect()
       if (!r) return null
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
       return inside ? r : null
@@ -195,7 +196,7 @@ export default function Composer({
   }
 
   return (
-    <div className="composer">
+    <div className="composer" ref={rootRef}>
       {/* 放在页面最外层：不受发送框的层级和鼠标设置影响，也不挡住拖放的目标 */}
       {dropRect &&
         createPortal(
@@ -204,8 +205,7 @@ export default function Composer({
             style={{ left: dropRect.left, top: dropRect.top, width: dropRect.width, height: dropRect.height }}
           >
             <div className="file-drop-hint">
-              <Paperclip size="1.1em" />
-              <span>松开鼠标，把文件添加到发送框</span>
+              <Paperclip size="1.6rem" />
             </div>
           </div>,
           document.body
