@@ -55,6 +55,23 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
     void regenerate(sessionId, turn.id, draft)
   }
 
+  /** 在提问框的空白处按下鼠标的位置；在文字、按钮、编辑框、文件上按下时为 null */
+  const blankDown = useRef<{ x: number; y: number } | null>(null)
+  const onBlank = (e: React.MouseEvent): boolean => {
+    const el = e.target as HTMLElement
+    if (el.closest('button, textarea, .user-text > span, .msg-time, .excluded-tag, .file-chip')) return false
+    // 很长的提问在框内滚动时，滚动条不算空白处
+    return !(el.classList.contains('user-text') && e.nativeEvent.offsetX >= el.clientWidth)
+  }
+  /** 点提问框的空白处：编辑时相当于「取消」，否则相当于「收起」。拖动选择文字后在空白处松开、双击的第二下不算 */
+  const onBlankClick = (e: React.MouseEvent): void => {
+    const d = blankDown.current
+    blankDown.current = null
+    if (!d || e.detail > 1 || !onBlank(e) || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return
+    if (editing) setDraft(null)
+    else toggle()
+  }
+
   // 编辑框随内容增高（最高 40vh，之后滚动）
   useLayoutEffect(() => {
     const el = editRef.current
@@ -77,7 +94,8 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
         key="collapsed"
         className={`turn collapsed${excluded ? ' excluded' : ''}`}
         data-turn={turn.id}
-        onClick={toggle}
+        // 双击展开后的空白处收起时，第二下不再展开
+        onClick={(e) => e.detail <= 1 && toggle()}
       >
         {tag}
         <div className="collapsed-text">{user.text.trim() ? user.text : user.files?.map((f) => f.name).join('、')}</div>
@@ -112,7 +130,13 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
   return (
     <div key="expanded" className={`turn${excluded ? ' excluded' : ''}`} data-turn={turn.id}>
       <div className="user-sticky">
-        <div className="msg user-msg">
+        <div
+          className="msg user-msg"
+          onMouseDown={(e) => {
+            blankDown.current = e.button === 0 && onBlank(e) ? { x: e.clientX, y: e.clientY } : null
+          }}
+          onClick={onBlankClick}
+        >
           <div className="user-head">
             {editing ? (
               <textarea
@@ -137,7 +161,9 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
                 spellCheck={false}
               />
             ) : (
-              <div className="user-text">{user.text}</div>
+              <div className="user-text">
+                <span>{user.text}</span>
+              </div>
             )}
             <button className="mini-btn" title="收起" onClick={toggle}>
               <ChevronUp size="1em" />

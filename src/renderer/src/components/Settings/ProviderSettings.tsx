@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, XCircle } from 'lucide-react'
 import { providerMeta } from '@shared/providers'
 import type { ProviderConfig } from '@shared/types'
 import { enabledModels, updateSettings, useApp } from '../../store/appStore'
 import { showToast, useUi } from '../../store/uiStore'
+import ModelPicker from './ModelPicker'
 
 export default function ProviderSettings(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
@@ -41,7 +42,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [newModel, setNewModel] = useState('')
-  const [filter, setFilter] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const update = (patch: Partial<ProviderConfig>): void =>
     updateSettings((s) => ({ ...s, providers: { ...s.providers, [pid]: { ...s.providers[pid], ...patch } } }))
@@ -59,6 +60,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
       for (const m of provider.models) if (!remote.some((r) => r.id === m.id) && m.custom) merged.push(m)
       update({ models: merged })
       showToast(`已获取 ${remote.length} 个模型，请勾选需要使用的模型`)
+      setPickerOpen(true)
     } catch (e) {
       showToast(`获取失败：${(e as Error).message}`)
     } finally {
@@ -89,10 +91,6 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
     update({ models: [...provider.models, { id, name: id, enabled: true, custom: true }] })
     setNewModel('')
   }
-
-  const shownModels = provider.models.filter(
-    (m) => !filter || m.id.toLowerCase().includes(filter.toLowerCase()) || m.name.toLowerCase().includes(filter.toLowerCase())
-  )
 
   return (
     <>
@@ -166,36 +164,13 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
             {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 获取模型列表
           </button>
         </div>
-        <div className="field-hint">勾选的模型会出现在聊天输入框的模型下拉框中。</div>
-        {provider.models.length > 8 && (
-          <input className="input" placeholder="筛选模型…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        )}
-        <div className="model-list">
-          {shownModels.map((m) => (
-            <label key={m.id} className="model-item">
-              <input
-                type="checkbox"
-                checked={m.enabled}
-                onChange={(e) =>
-                  update({ models: provider.models.map((x) => (x.id === m.id ? { ...x, enabled: e.target.checked } : x)) })
-                }
-              />
-              <span className="model-name">{m.name}</span>
-              <span className="model-id">{m.id}</span>
-              <button
-                className="icon-btn"
-                title="移除"
-                onClick={(e) => {
-                  e.preventDefault()
-                  update({ models: provider.models.filter((x) => x.id !== m.id) })
-                }}
-              >
-                <Trash2 size="0.95em" />
-              </button>
-            </label>
-          ))}
-          {shownModels.length === 0 && <div className="empty-hint">暂无模型</div>}
-        </div>
+        <div className="field-hint">在下拉菜单中勾选要使用的模型（可多选），勾选的模型会出现在聊天输入框的模型下拉框中。</div>
+        <ModelPicker
+          models={provider.models}
+          open={pickerOpen}
+          setOpen={setPickerOpen}
+          onChange={(models) => update({ models })}
+        />
         <div className="input-group">
           <input
             className="input"

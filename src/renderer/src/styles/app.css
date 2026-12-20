@@ -1150,6 +1150,20 @@ body.dragging * {
 .user-sticky .user-text {
   max-height: 40vh;
   overflow-y: auto;
+  /* 给下面 span 的内边距留出位置，不出现滚动条，也不改变布局 */
+  padding-bottom: 0.3em;
+  margin-bottom: -0.3em;
+}
+/* 点空白处收起（编辑时为取消）；文字上可拖动选择，上下内边距填满行与行之间的空隙 */
+.user-msg {
+  cursor: pointer;
+}
+.user-text > span {
+  padding: 0.25em 0;
+  cursor: text;
+}
+.user-msg :is(.msg-time, .excluded-tag) {
+  cursor: default;
 }
 .model-msg {
   padding-top: 0.5rem;
@@ -2194,6 +2208,37 @@ body.resizing .toc-resizer.active {
 .seg button.active {
   background: var(--bg-elev);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+/* 选择模型的下拉菜单 */
+.model-picker {
+  position: relative;
+}
+.model-picker-btn {
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.model-picker-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.model-picker-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  scroll-margin-bottom: 1rem;
 }
 .model-list {
   display: flex;
