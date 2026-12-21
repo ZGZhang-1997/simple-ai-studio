@@ -131,7 +131,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
     <div key="expanded" className={`turn${excluded ? ' excluded' : ''}`} data-turn={turn.id}>
       <div className="user-sticky">
         <div
-          className="msg user-msg"
+          className={`msg user-msg${editing ? ' editing' : ''}`}
           onMouseDown={(e) => {
             blankDown.current = e.button === 0 && onBlank(e) ? { x: e.clientX, y: e.clientY } : null
           }}
@@ -165,7 +165,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
                 <span>{user.text}</span>
               </div>
             )}
-            <button className="mini-btn" title="收起" onClick={toggle}>
+            <button className="mini-btn collapse-btn" title="收起" onClick={toggle}>
               <ChevronUp size="1em" />
               <span>收起</span>
             </button>
@@ -202,7 +202,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
                   <Play size="1em" />
                   <span>开始生成</span>
                 </button>
-                <button className="mini-btn" title="不重新生成（Esc）" onClick={() => setDraft(null)}>
+                <button className="mini-btn cancel-btn" title="不重新生成（Esc）" onClick={() => setDraft(null)}>
                   <X size="1em" />
                   <span>取消</span>
                 </button>

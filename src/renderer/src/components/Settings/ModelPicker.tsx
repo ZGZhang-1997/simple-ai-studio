@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import type { ProviderConfig } from '@shared/types'
 
 type Models = ProviderConfig['models']
 
-/** 下拉菜单式选择要使用的模型：可多选，选择时菜单不关闭；点菜单以外或按 Esc 关闭 */
+/** 下拉菜单式选择厂商提供的模型：可多选，选择时菜单不关闭；点菜单以外或按 Esc 关闭。手动添加的模型不在其中 */
 export default function ModelPicker({
   models,
   open,
@@ -42,9 +41,9 @@ export default function ModelPicker({
     }
   }, [open, setOpen])
 
-  const chosen = models.filter((m) => m.enabled)
+  const offered = models.filter((m) => !m.custom)
   const key = filter.trim().toLowerCase()
-  const shown = models.filter((m) => !key || m.id.toLowerCase().includes(key) || m.name.toLowerCase().includes(key))
+  const shown = offered.filter((m) => !key || m.id.toLowerCase().includes(key) || m.name.toLowerCase().includes(key))
 
   return (
     <div className="model-picker" ref={rootRef}>
@@ -54,11 +53,11 @@ export default function ModelPicker({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {chosen.length ? `已选 ${chosen.length} 个：${chosen.map((m) => m.name).join('、')}` : '未选择模型'}
+        厂商提供模型：{offered.length ? `共 ${offered.length} 个` : '暂无，请点「更新模型列表」'}
       </button>
       {open && (
         <div className="model-picker-menu" ref={menuRef}>
-          {models.length > 8 && (
+          {offered.length > 8 && (
             <input
               className="input"
               placeholder="筛选模型…"
@@ -80,19 +79,11 @@ export default function ModelPicker({
                 />
                 <span className="model-name">{m.name}</span>
                 <span className="model-id">{m.id}</span>
-                <button
-                  className="icon-btn"
-                  title="移除"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    onChange(models.filter((x) => x.id !== m.id))
-                  }}
-                >
-                  <Trash2 size="0.95em" />
-                </button>
               </label>
             ))}
-            {shown.length === 0 && <div className="empty-hint">{models.length ? '没有符合的模型' : '暂无模型'}</div>}
+            {shown.length === 0 && (
+              <div className="empty-hint">{offered.length ? '没有符合的模型' : '暂无模型，请点「更新模型列表」'}</div>
+            )}
           </div>
         </div>
       )}

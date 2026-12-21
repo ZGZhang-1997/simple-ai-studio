@@ -332,13 +332,15 @@ input[type='radio'] {
   height: 2.5rem;
   flex-shrink: 0;
   padding: 0 0.85rem;
-  border: 1px solid var(--border-strong);
+  /* 平时边框不高亮，悬停时高亮 */
+  border: 1px solid var(--border);
   border-radius: 2rem;
   background: var(--bg-elev);
   cursor: pointer;
   font-weight: 500;
 }
 .new-chat-btn:hover {
+  border-color: var(--border-strong);
   background: var(--bg-hover);
 }
 .explorer-head {
@@ -1164,6 +1166,21 @@ body.dragging * {
 }
 .user-msg :is(.msg-time, .excluded-tag) {
   cursor: default;
+}
+/* 与收起时悬停一样：鼠标在空白处（点击相当于「收起」，编辑时相当于「取消」）或在「收起」上时边框高亮，
+   空白处还让「收起」（编辑时为「取消」）显示悬停背景 */
+.turn:not(.excluded)
+  .user-msg:hover:not(:has(:is(button, textarea, .user-text > span, .msg-time, .excluded-tag, .file-chip):hover)),
+.turn:not(.excluded) .user-msg:has(.collapse-btn:hover) {
+  border-color: var(--border-strong);
+}
+.user-msg:not(.editing):hover:not(
+    :has(:is(button, textarea, .user-text > span, .msg-time, .excluded-tag, .file-chip):hover)
+  )
+  .collapse-btn,
+.user-msg.editing:hover:not(:has(:is(button, textarea, .user-text > span, .msg-time, .excluded-tag, .file-chip):hover))
+  .cancel-btn {
+  background: var(--accent-soft);
 }
 .model-msg {
   padding-top: 0.5rem;
@@ -2183,31 +2200,28 @@ body.resizing .toc-resizer.active {
 .test-result.info {
   color: var(--accent);
 }
-.seg {
-  display: inline-flex;
-  gap: 0.25rem;
-  padding: 0.2rem;
-  background: var(--bg-sidebar);
-  border-radius: var(--radius);
-  align-self: flex-start;
+/* 选择模型厂商的下拉框 */
+.provider-select {
+  max-width: 16rem;
 }
-.seg button {
-  border: none;
-  background: transparent;
-  padding: 0.3rem 0.8rem;
+/* 已选的模型，列在选择模型的下拉框上面 */
+.chosen-models {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  cursor: pointer;
 }
-.provider-seg {
-  align-self: stretch;
+.chosen-models .model-item {
+  cursor: default;
 }
-.provider-seg button {
-  flex: 1;
-  padding: 0.45rem 0.8rem;
-}
-.seg button.active {
-  background: var(--bg-elev);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+.model-tag {
+  flex-shrink: 0;
+  padding: 0 0.4rem;
+  border-radius: 0.2rem;
+  background: var(--bg-hover);
+  color: var(--text-3);
+  font-size: 0.75rem;
+  line-height: 1.35rem;
 }
 /* 选择模型的下拉菜单 */
 .model-picker {

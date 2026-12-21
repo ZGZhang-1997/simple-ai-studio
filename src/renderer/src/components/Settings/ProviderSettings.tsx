@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, XCircle } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, X, XCircle } from 'lucide-react'
 import { providerMeta } from '@shared/providers'
 import type { ProviderConfig } from '@shared/types'
 import { enabledModels, updateSettings, useApp } from '../../store/appStore'
@@ -13,18 +13,19 @@ export default function ProviderSettings(): React.JSX.Element {
 
   return (
     <div className="form">
-      <div className="seg provider-seg" role="tablist" aria-label="模型厂商">
-        {Object.values(settings.providers).map((p) => (
-          <button
-            key={p.id}
-            role="tab"
-            aria-selected={p.id === pid}
-            className={p.id === pid ? 'active' : ''}
-            onClick={() => useUi.setState({ settingsProvider: p.id })}
-          >
-            {p.name}
-          </button>
-        ))}
+      <div className="field">
+        <label>模型厂商</label>
+        <select
+          className="select provider-select"
+          value={pid}
+          onChange={(e) => useUi.setState({ settingsProvider: e.target.value })}
+        >
+          {Object.values(settings.providers).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
       </div>
 
       <ProviderForm key={pid} pid={pid} />
@@ -161,10 +162,40 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
         <div className="card-title-row">
           <div className="card-title">模型列表</div>
           <button className="btn" onClick={fetchModels} disabled={fetching || !provider.apiKey.trim()}>
-            {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 获取模型列表
+            {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 更新模型列表
           </button>
         </div>
-        <div className="field-hint">在下拉菜单中勾选要使用的模型（可多选），勾选的模型会出现在聊天输入框的模型下拉框中。</div>
+        <div className="field-hint">
+          在下拉菜单中勾选要使用的模型（可多选），或在下方手动添加。选好的模型列在这里，会出现在聊天输入框的模型下拉框中。
+        </div>
+        <div className="chosen-models">
+          {enabled.length ? (
+            provider.models
+              .filter((m) => m.enabled)
+              .map((m) => (
+                <div key={m.id} className="model-item">
+                  <span className="model-name">{m.name}</span>
+                  <span className="model-id">{m.id}</span>
+                  {m.custom && <span className="model-tag">手动添加</span>}
+                  <button
+                    className="icon-btn"
+                    title={m.custom ? '删除这个手动添加的模型' : '不再使用'}
+                    onClick={() =>
+                      update({
+                        models: m.custom
+                          ? provider.models.filter((x) => x.id !== m.id)
+                          : provider.models.map((x) => (x.id === m.id ? { ...x, enabled: false } : x))
+                      })
+                    }
+                  >
+                    <X size="0.95em" />
+                  </button>
+                </div>
+              ))
+          ) : (
+            <div className="empty-hint">尚未选择模型</div>
+          )}
+        </div>
         <ModelPicker
           models={provider.models}
           open={pickerOpen}
