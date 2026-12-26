@@ -24,6 +24,7 @@ export const defaultParams = (): ChatParams => ({
   codeExecution: false,
   googleSearch: false,
   urlContext: false,
+  deepseekEffort: null,
   webSearch: false,
   readUrl: false,
   claudeEffort: null,

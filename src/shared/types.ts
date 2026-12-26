@@ -64,6 +64,8 @@ export interface ChatParams {
   codeExecution: boolean
   googleSearch: boolean
   urlContext: boolean
+  /** DeepSeek：思考等级（reasoning.effort）；null 表示模型默认（不传） */
+  deepseekEffort: ThinkingLevel | null
   /** DeepSeek 工具 */
   webSearch: boolean
   readUrl: boolean

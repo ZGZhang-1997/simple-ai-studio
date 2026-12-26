@@ -309,8 +309,12 @@ function grokThinking(model: string): ThinkingSpec | null {
   return /^grok-(4\.[89]|[5-9]|\d{2})/.test(id) ? spec(null, 'low', 'medium', 'high') : null
 }
 
+/** https://api-docs.deepseek.com/zh-cn/guides/thinking_mode（2026-12-26）；各模型相同 */
+const deepseekThinking = (): ThinkingSpec => spec('high', 'none', 'low', 'high', 'max')
+
 const THINKING_SPECS: Record<string, (model: string) => ThinkingSpec | null> = {
   gemini: geminiThinking,
+  deepseek: deepseekThinking,
   claude: claudeThinking,
   gpt: gptThinking,
   kimi: kimiThinking,
@@ -328,6 +332,7 @@ export const thinkingSpec = (providerId: string, model: string): ThinkingSpec | 
 export type ThinkingKey = KeysOf<ThinkingLevel | null>
 const THINKING_KEYS: Record<string, ThinkingKey> = {
   gemini: 'thinkingLevel',
+  deepseek: 'deepseekEffort',
   claude: 'claudeEffort',
   gpt: 'gptEffort',
   kimi: 'kimiEffort',

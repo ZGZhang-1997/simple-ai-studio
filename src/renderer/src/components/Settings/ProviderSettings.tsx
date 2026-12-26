@@ -221,12 +221,7 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
       </div>
 
       <div className="card">
-        <div className="card-title-row">
-          <div className="card-title">模型列表</div>
-          <button className="btn" onClick={fetchModels} disabled={fetching || !providerReady(provider)}>
-            {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 更新模型列表
-          </button>
-        </div>
+        <div className="card-title">模型列表</div>
         <div className="field-hint">
           在下拉菜单中勾选要使用的模型（可多选），或在下方手动添加。选好的模型列在这里，会出现在聊天输入框的模型下拉框中。
         </div>
@@ -258,12 +253,17 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
             <div className="empty-hint">尚未选择模型</div>
           )}
         </div>
-        <ModelPicker
-          models={provider.models}
-          open={pickerOpen}
-          setOpen={setPickerOpen}
-          onChange={(models) => update({ models })}
-        />
+        <div className="model-picker-row">
+          <ModelPicker
+            models={provider.models}
+            open={pickerOpen}
+            setOpen={setPickerOpen}
+            onChange={(models) => update({ models })}
+          />
+          <button className="btn" onClick={fetchModels} disabled={fetching || !providerReady(provider)}>
+            {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 更新厂商模型
+          </button>
+        </div>
         <div className="input-group">
           <input
             className="input"

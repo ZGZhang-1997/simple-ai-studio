@@ -44,7 +44,7 @@ export default function ModelPicker({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        厂商提供模型：{offered.length ? `共 ${offered.length} 个` : '暂无，请点「更新模型列表」'}
+        厂商提供模型：{offered.length ? `共 ${offered.length} 个` : '暂无，请点「更新厂商模型」'}
       </button>
       {open && (
         <div className="model-picker-menu" ref={menuRef}>
@@ -73,7 +73,7 @@ export default function ModelPicker({
               </label>
             ))}
             {shown.length === 0 && (
-              <div className="empty-hint">{offered.length ? '没有符合的模型' : '暂无模型，请点「更新模型列表」'}</div>
+              <div className="empty-hint">{offered.length ? '没有符合的模型' : '暂无模型，请点「更新厂商模型」'}</div>
             )}
           </div>
         </div>

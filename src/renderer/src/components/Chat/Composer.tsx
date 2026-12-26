@@ -275,7 +275,7 @@ export default function Composer({
           </button>
 
           <select
-            className="chip-select"
+            className="chip-select model-select"
             title="模型"
             value={modelKey(params.providerId, params.model)}
             onChange={(e) => updateParams(sessionId, parseModelKey(e.target.value))}

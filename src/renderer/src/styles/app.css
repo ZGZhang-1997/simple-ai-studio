@@ -1558,6 +1558,14 @@ body.resizing .toc-resizer.active {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
+/* 模型列表的滚动条在左侧，其中的内容仍从左到右排列 */
+.model-select::picker(select) {
+  direction: rtl;
+}
+.model-select optgroup,
+.model-select option {
+  direction: ltr;
+}
 .chip-select option {
   min-height: 1.95rem;
   padding: 0.2rem 0.6rem;
@@ -2018,8 +2026,8 @@ body.resizing .toc-resizer.active {
 /* ================= 设置 ================= */
 .settings {
   display: flex;
-  width: min(60rem, calc(100vw - 3rem));
-  height: min(44rem, calc(100vh - 3rem));
+  width: min(66rem, calc(100vw - 3rem));
+  height: min(48rem, calc(100vh - 3rem));
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 0.85rem;
@@ -2282,9 +2290,16 @@ body.resizing .toc-resizer.active {
   font-size: 0.75rem;
   line-height: 1.35rem;
 }
-/* 选择模型的下拉菜单 */
+/* 选择模型的下拉菜单，与右侧的更新按钮共用一行 */
+.model-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 .model-picker {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 .provider-picker-btn,
 .model-picker-btn {

@@ -12,7 +12,7 @@ const LEVEL_NAMES: Record<ThinkingLevel, string> = {
   max: 'Max'
 }
 
-/** 思考等级；DeepSeek 和不支持设置的模型不显示 */
+/** 思考等级；不支持设置的模型不显示 */
 export default function ThinkingSelect({
   params,
   onChange
