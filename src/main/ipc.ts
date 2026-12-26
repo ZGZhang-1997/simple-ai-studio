@@ -161,7 +161,7 @@ export function registerIpc(): void {
   ipcMain.handle('files:delete', (_e, sessionId: string, ids: string[]) => files.deleteFiles(sessionId, ids))
   ipcMain.handle('files:openPicked', (_e, path: string) => files.openPicked(path))
   ipcMain.handle('files:open', (_e, sessionId: string, id: string, name: string) => files.openFile(sessionId, id, name))
-  // 目前只有 DeepSeek 的文件会过期（Gemini 每次以内嵌数据发送）
+  // 目前只有 DeepSeek 的文件会过期（其他厂商每次以内嵌数据发送）
   ipcMain.handle('files:checkRemote', async (_e, sessionId: string, provider: ProviderConfig, list: Attachment[]) => {
     if (provider.id !== 'deepseek') return []
     const expired = await expiredDeepSeekFiles(sessionId, provider, list)

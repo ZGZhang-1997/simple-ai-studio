@@ -1,10 +1,14 @@
+import { claudeProvider } from './claude'
 import { deepseekProvider } from './deepseek'
 import { geminiProvider } from './gemini'
+import { gptProvider } from './gpt'
 import type { ChatProvider } from './types'
 
 const providers: Record<string, ChatProvider> = {
   [geminiProvider.id]: geminiProvider,
-  [deepseekProvider.id]: deepseekProvider
+  [deepseekProvider.id]: deepseekProvider,
+  [claudeProvider.id]: claudeProvider,
+  [gptProvider.id]: gptProvider
 }
 
 export function getProvider(id: string): ChatProvider {

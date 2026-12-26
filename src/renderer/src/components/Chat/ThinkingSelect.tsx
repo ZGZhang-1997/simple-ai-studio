@@ -1,24 +1,26 @@
 import { Brain } from 'lucide-react'
-import { effectiveThinkingLevel, thinkingSpec } from '@shared/providers'
+import { effectiveThinkingLevel, thinkingKey, thinkingSpec } from '@shared/providers'
 import type { ChatParams, ThinkingLevel } from '@shared/types'
 
 const LEVEL_NAMES: Record<ThinkingLevel, string> = {
+  none: 'None',
   minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
-  xhigh: 'XHigh'
+  xhigh: 'XHigh',
+  max: 'Max'
 }
 
-/** Gemini 的思考等级；其他厂商和不支持设置的模型不显示 */
+/** 思考等级；DeepSeek 和不支持设置的模型不显示 */
 export default function ThinkingSelect({
   params,
   onChange
 }: {
   params: ChatParams
-  onChange: (level: ThinkingLevel | null) => void
+  onChange: (patch: Partial<ChatParams>) => void
 }): React.JSX.Element | null {
-  const spec = params.providerId === 'gemini' ? thinkingSpec(params.model) : null
+  const spec = thinkingSpec(params.providerId, params.model)
   if (!spec) return null
   return (
     <div className="chip-with-icon" title="思考等级">
@@ -27,7 +29,7 @@ export default function ThinkingSelect({
       <select
         className="chip-select thinking-select"
         value={effectiveThinkingLevel(params) ?? ''}
-        onChange={(e) => onChange((e.target.value || null) as ThinkingLevel | null)}
+        onChange={(e) => onChange({ [thinkingKey(params.providerId)]: e.target.value || null })}
       >
         {!spec.default && <option value="">默认</option>}
         {spec.levels.map((l) => (

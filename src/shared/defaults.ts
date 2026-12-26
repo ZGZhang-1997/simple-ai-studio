@@ -25,7 +25,12 @@ export const defaultParams = (): ChatParams => ({
   googleSearch: false,
   urlContext: false,
   webSearch: false,
-  readUrl: false
+  readUrl: false,
+  claudeEffort: null,
+  claudeSearch: false,
+  claudeFetch: false,
+  gptEffort: null,
+  gptSearch: false
 })
 
 /** 新会话参照的最近发送过文字的会话数 */
@@ -153,7 +158,8 @@ export function normalizeSettings(saved: unknown): Settings {
   for (const [id, p] of Object.entries(s.providers)) {
     // 每个已保存的厂商也补齐字段，并去掉 0.5.0 的 params
     const { params: _params, ...config } = mergeDefaults(defaultProvider(id), p) as ProviderConfig & { params?: unknown }
-    s.providers[id] = config
+    // 名称以程序中的为准（旧版本保存的可能是改名前的）
+    s.providers[id] = { ...config, name: PROVIDERS[id]?.name ?? config.name }
   }
   return s
 }

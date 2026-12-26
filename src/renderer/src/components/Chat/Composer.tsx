@@ -305,7 +305,7 @@ export default function Composer({
             </select>
           </div>
 
-          <ThinkingSelect params={params} onChange={(thinkingLevel) => updateParams(sessionId, { thinkingLevel })} />
+          <ThinkingSelect params={params} onChange={(patch) => updateParams(sessionId, patch)} />
 
           <div className="params-anchor" ref={panelRef}>
             <button
@@ -328,6 +328,8 @@ export default function Composer({
                         model: _m,
                         systemPromptId: _s,
                         thinkingLevel: _t,
+                        claudeEffort: _c,
+                        gptEffort: _g,
                         ...rest
                       } = defaultParams()
                       updateParams(sessionId, rest)

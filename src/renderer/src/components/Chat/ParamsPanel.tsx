@@ -51,6 +51,36 @@ export default function ParamsPanel({ params, onChange }: PanelProps): React.JSX
       </div>
     )
   }
+  if (params.providerId === 'claude') {
+    return (
+      <div className="params-panel">
+        <Check
+          label="联网搜索"
+          hint="web_search：联网搜索并给出来源"
+          checked={params.claudeSearch}
+          onChange={(v) => onChange({ claudeSearch: v })}
+        />
+        <Check
+          label="读链接"
+          hint="web_fetch：读取提问中的网页和 PDF 链接"
+          checked={params.claudeFetch}
+          onChange={(v) => onChange({ claudeFetch: v })}
+        />
+      </div>
+    )
+  }
+  if (params.providerId === 'gpt') {
+    return (
+      <div className="params-panel">
+        <Check
+          label="联网搜索"
+          hint="web_search：联网搜索、打开网页并给出来源"
+          checked={params.gptSearch}
+          onChange={(v) => onChange({ gptSearch: v })}
+        />
+      </div>
+    )
+  }
   return (
     <div className="params-panel">
       <Check

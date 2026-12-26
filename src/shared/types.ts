@@ -51,7 +51,7 @@ export interface Tree {
 }
 
 // ---------- 会话 ----------
-export type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+export type ThinkingLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** 每个会话的模型和设置。各厂商的设置互不影响，切换厂商时都保留 */
 export interface ChatParams {
@@ -67,6 +67,15 @@ export interface ChatParams {
   /** DeepSeek 工具 */
   webSearch: boolean
   readUrl: boolean
+  /** Claude：思考等级（effort）；null 表示模型默认（不传） */
+  claudeEffort: ThinkingLevel | null
+  /** Claude 工具 */
+  claudeSearch: boolean
+  claudeFetch: boolean
+  /** GPT：思考等级（reasoning.effort）；null 表示模型默认（不传） */
+  gptEffort: ThinkingLevel | null
+  /** GPT 工具 */
+  gptSearch: boolean
 }
 
 export interface Usage {

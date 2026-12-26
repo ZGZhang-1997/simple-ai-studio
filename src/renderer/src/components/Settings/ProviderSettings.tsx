@@ -13,20 +13,18 @@ export default function ProviderSettings(): React.JSX.Element {
 
   return (
     <div className="form">
-      <div className="field">
-        <label>模型厂商</label>
-        <select
-          className="select provider-select"
-          value={pid}
-          onChange={(e) => useUi.setState({ settingsProvider: e.target.value })}
-        >
-          {Object.values(settings.providers).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <select
+        className="select provider-select"
+        aria-label="模型厂商"
+        value={pid}
+        onChange={(e) => useUi.setState({ settingsProvider: e.target.value })}
+      >
+        {Object.values(settings.providers).map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
 
       <ProviderForm key={pid} pid={pid} />
     </div>

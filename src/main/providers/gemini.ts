@@ -132,7 +132,7 @@ export const geminiProvider: ChatProvider = {
         body: JSON.stringify(buildBody(params, req.systemInstruction, contents, includeThoughts)),
         signal
       })
-    const thinking = thinkingSpec(params.model) !== null
+    const thinking = thinkingSpec('gemini', params.model) !== null
     let res = await post(thinking)
     if (thinking && res.status === 400) {
       // 表中没有的模型可能不支持思考：不要求思考内容再试一次

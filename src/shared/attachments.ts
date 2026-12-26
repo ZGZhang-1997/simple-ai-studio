@@ -1,11 +1,13 @@
 import type { Attachment, AttachmentKind } from './types'
 
-type ProviderId = 'gemini' | 'deepseek'
+type ProviderId = 'gemini' | 'deepseek' | 'claude' | 'gpt'
 
 /**
  * 可发送的文件类型（按扩展名）。表中没有的扩展名，内容是 UTF-8 文本时按文本文件发送。
  *  - text / image / pdf / audio / video：Gemini 以内嵌数据发送（文本文件按 text/plain）
  *  - text / image / pdf / office：DeepSeek 图片以内嵌数据发送，文本文件和文档先上传到其文件接口再引用
+ *  - text / image / pdf：Claude 图片和 PDF 以内嵌数据发送，文本文件的内容直接写在提问中
+ *  - text / image / pdf / office：GPT 图片和文档以内嵌数据发送，文本文件的内容直接写在提问中
  */
 export const FILE_TYPES: Record<string, { mimeType: string; kind: AttachmentKind }> = {
   png: { mimeType: 'image/png', kind: 'image' },
@@ -50,12 +52,16 @@ export const FILE_LIMITS: Record<AttachmentKind, number> = {
 /** 各厂商能接收的图片格式 */
 const IMAGE_TYPES: Record<ProviderId, string[]> = {
   gemini: ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'],
-  deepseek: ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+  deepseek: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+  claude: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+  gpt: ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 }
 
 const KINDS: Record<ProviderId, AttachmentKind[]> = {
   gemini: ['text', 'image', 'pdf', 'audio', 'video'],
-  deepseek: ['text', 'image', 'pdf', 'office']
+  deepseek: ['text', 'image', 'pdf', 'office'],
+  claude: ['text', 'image', 'pdf'],
+  gpt: ['text', 'image', 'pdf', 'office']
 }
 
 /** 当前模型厂商能否接收该文件 */
@@ -68,7 +74,9 @@ export function fileSupported(providerId: string, f: Pick<Attachment, 'kind' | '
 /** 各厂商支持的文件说明（提示用） */
 export const SUPPORTED_TEXT: Record<ProviderId, string> = {
   gemini: '文本文件、图片（PNG、JPEG、WebP、HEIC）、PDF、音频、视频',
-  deepseek: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint'
+  deepseek: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint',
+  claude: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF',
+  gpt: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint'
 }
 
 export function fmtSize(bytes: number): string {
