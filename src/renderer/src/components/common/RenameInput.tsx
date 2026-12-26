@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 
-/** 就地重命名的输入框：Enter 或失去焦点时确定，Esc 取消（onDone 收到 null） */
+/** 就地编辑名称、备注的输入框：Enter 或失去焦点时确定，Esc 取消（onDone 收到 null） */
 export default function RenameInput({
   initial,
   onDone,
-  className = 'rename-input'
+  className = 'rename-input',
+  maxLength,
+  placeholder
 }: {
   initial: string
   onDone: (v: string | null) => void
   className?: string
+  maxLength?: number
+  placeholder?: string
 }): React.JSX.Element {
   const [v, setV] = useState(initial)
   const ref = useRef<HTMLInputElement>(null)
@@ -27,6 +31,8 @@ export default function RenameInput({
       ref={ref}
       className={className}
       value={v}
+      maxLength={maxLength}
+      placeholder={placeholder}
       onChange={(e) => setV(e.target.value)}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {

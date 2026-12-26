@@ -350,8 +350,11 @@ export function effectiveThinkingLevel(p: ChatParams): ThinkingLevel | null {
   return level && s?.levels.includes(level) && level !== s.default ? level : null
 }
 
-/** 官方文档只说明 deepseek-flash 支持联网搜索和读链接 */
-export const deepseekWebTools = (model: string): boolean => model === 'deepseek-flash'
+/** DeepSeek V4 Pro 用自己的搜索工具（web_search），没有读链接 */
+export const deepseekProSearch = (model: string): boolean => /^deepseek-v4-pro/.test(model)
+
+/** 官方文档写明支持联网搜索的 DeepSeek 模型 */
+export const deepseekWebTools = (model: string): boolean => model === 'deepseek-flash' || deepseekProSearch(model)
 
 // ---------- 「参数」面板 ----------
 export interface ParamToggle {
@@ -366,10 +369,12 @@ const search = (key: ParamToggle['key'], hint = 'web_search：联网搜索并给
   hint
 })
 
+const code = (key: ParamToggle['key'], hint: string): ParamToggle => ({ key, label: '代码执行', hint })
+
 /** 各厂商的开关 */
 const PARAM_TOGGLES: Record<string, ParamToggle[]> = {
   gemini: [
-    { key: 'codeExecution', label: '代码执行', hint: 'code_execution：编写并运行 Python 代码' },
+    code('codeExecution', 'code_execution：编写并运行 Python 代码'),
     { key: 'googleSearch', label: 'Google 搜索', hint: 'google_search：联网搜索并给出来源' },
     { key: 'urlContext', label: 'URL 上下文', hint: 'url_context：读取提问中的网页链接' }
   ],
@@ -379,26 +384,34 @@ const PARAM_TOGGLES: Record<string, ParamToggle[]> = {
   ],
   claude: [
     search('claudeSearch'),
-    { key: 'claudeFetch', label: '读链接', hint: 'web_fetch：读取提问中的网页和 PDF 链接' }
+    { key: 'claudeFetch', label: '读链接', hint: 'web_fetch：读取提问中的网页和 PDF 链接' },
+    code('claudeCode', 'code_execution：编写并运行 Python 代码和 Bash 命令')
   ],
-  gpt: [search('gptSearch', 'web_search：联网搜索、打开网页并给出来源')],
+  gpt: [
+    search('gptSearch', 'web_search：联网搜索、打开网页并给出来源'),
+    code('gptCode', 'code_interpreter：编写并运行 Python 代码')
+  ],
   kimi: [search('kimiSearch')],
   minimax: [search('minimaxSearch', 'web_search：联网搜索（接口不提供来源）')],
   glm: [search('glmSearch')],
   qwen: [
     search('qwenSearch'),
-    { key: 'qwenFetch', label: '读链接', hint: 'web_extractor：读取网页，同时会开启联网搜索；关闭思考时不可用' }
+    { key: 'qwenFetch', label: '读链接', hint: 'web_extractor：读取网页，同时会开启联网搜索；关闭思考时不可用' },
+    code('qwenCode', 'code_interpreter：编写并运行 Python 代码；关闭思考时不可用')
   ],
   grok: [
     search('grokSearch', 'web_search：联网搜索、打开网页并给出来源'),
-    { key: 'grokXSearch', label: 'X 搜索', hint: 'x_search：搜索 X（推特）上的帖子和用户' }
+    { key: 'grokXSearch', label: 'X 搜索', hint: 'x_search：搜索 X（推特）上的帖子和用户' },
+    code('grokCode', 'code_interpreter：编写并运行 Python 代码')
   ]
 }
 
-export const paramToggles = (providerId: string): ParamToggle[] => PARAM_TOGGLES[providerId] ?? []
+/** 当前模型可用的开关 */
+export const paramToggles = ({ providerId, model }: ChatParams): ParamToggle[] =>
+  providerId === 'deepseek' && deepseekProSearch(model) ? [search('webSearch')] : (PARAM_TOGGLES[providerId] ?? [])
 
-/** 已开启的开关个数，只计算当前厂商的 */
-export const countCustomParams = (p: ChatParams): number => paramToggles(p.providerId).filter((t) => p[t.key]).length
+/** 已开启的开关个数，只计算当前模型可用的 */
+export const countCustomParams = (p: ChatParams): number => paramToggles(p).filter((t) => p[t.key]).length
 
 /** 「恢复默认」：关闭所有厂商的开关 */
 export const togglesOff = (): Partial<ChatParams> =>

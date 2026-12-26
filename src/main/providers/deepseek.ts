@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { fileSupported } from '@shared/attachments'
+import { deepseekProSearch } from '@shared/providers'
 import type { Attachment, ChatRequest, ProviderConfig } from '@shared/types'
 import { sessionFilesDir } from '../files'
 import { apiBase, bearer, readError } from './http'
@@ -173,14 +174,20 @@ function explainMissingFile(message: string): string | undefined {
 
 export const deepseekProvider = responsesProvider({
   id: 'deepseek',
-  // 由 DeepSeek 服务端执行，一次请求内完成
-  tools: (p) => [...(p.webSearch ? ['deepseek_web_search'] : []), ...(p.readUrl ? ['deepseek_read_url'] : [])],
+  // 由 DeepSeek 服务端执行，一次请求内完成；V4 Pro 的搜索工具不能与另外两个同时声明
+  tools: (p) =>
+    deepseekProSearch(p.model)
+      ? p.webSearch
+        ? ['web_search']
+        : []
+      : [...(p.webSearch ? ['deepseek_web_search'] : []), ...(p.readUrl ? ['deepseek_read_url'] : [])],
   uploadFile,
-  liveProgress: true,
+  liveProgress: (model) => !deepseekProSearch(model),
   // 不需要回传思考内容，但需原样回传工具调用，才能保留读过的网页
   keep: (item) => item.type === 'web_search_call',
   replay: replayCalls,
-  citedOnly: true,
+  // V4 Pro 的回答不标明引用，列出搜索到的网页
+  citedOnly: (model) => !deepseekProSearch(model),
   explainError: explainMissingFile,
   // 关闭思考以便尽快得到回复
   testExtra: { reasoning: { effort: 'none' } }

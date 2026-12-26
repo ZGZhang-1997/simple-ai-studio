@@ -109,6 +109,10 @@ const components: Components = {
       </a>
     )
   },
+  img({ src, alt }) {
+    // 模型引用的运行环境中的图片没有可用的地址，取回后显示在回复下面
+    return src ? <img src={src} alt={alt} /> : <>{alt}</>
+  },
   table({ children }) {
     return (
       <div className="table-wrap">

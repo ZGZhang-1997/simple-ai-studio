@@ -10,7 +10,7 @@ interface PanelProps {
 export default function ParamsPanel({ params, onChange }: PanelProps): React.JSX.Element {
   return (
     <div className="params-panel">
-      {paramToggles(params.providerId).map(({ key, label, hint }) => (
+      {paramToggles(params).map(({ key, label, hint }) => (
         <label key={key} className="param-row check-row">
           <div className="param-label">
             <span>{label}</span>

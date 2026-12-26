@@ -8,7 +8,7 @@ import { isModKey, MOD_KEY } from '../../lib/platform'
 import { countCustomParams, paramToggles, providerReady, togglesOff } from '@shared/providers'
 import { alertDialog, useUi } from '../../store/uiStore'
 import FileChip from './FileChip'
-import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
+import ModelSelect from './ModelSelect'
 import ParamsPanel from './ParamsPanel'
 import ThinkingSelect from './ThinkingSelect'
 
@@ -41,7 +41,6 @@ export default function Composer({
   const panelRef = useRef<HTMLDivElement>(null)
 
   const provider = settings.providers[params.providerId]
-  const modelName = provider?.models.find((m) => m.enabled && m.id === params.model)?.name ?? params.model
   const promptName = settings.systemPrompts.find((p) => p.id === params.systemPromptId)?.name ?? '无系统提示词'
   /** 不能发送的原因 */
   const problem = !provider
@@ -274,17 +273,7 @@ export default function Composer({
             <Paperclip size="1em" />
           </button>
 
-          <select
-            className="chip-select model-select"
-            title="模型"
-            value={modelKey(params.providerId, params.model)}
-            onChange={(e) => updateParams(sessionId, parseModelKey(e.target.value))}
-          >
-            <button>
-              <span className="chip-label">{modelName}</span>
-            </button>
-            <ModelOptions settings={settings} providerId={params.providerId} model={params.model} />
-          </select>
+          <ModelSelect settings={settings} params={params} onChange={(patch) => updateParams(sessionId, patch)} />
 
           <div className="chip-with-icon" title="系统提示词">
             <ScrollText size="0.95em" />
@@ -315,7 +304,7 @@ export default function Composer({
           {provider && <ThinkingSelect params={params} onChange={(patch) => updateParams(sessionId, patch)} />}
 
           {/* 自定义厂商没有可设置的开关 */}
-          <div className="params-anchor" ref={panelRef} hidden={!paramToggles(params.providerId).length}>
+          <div className="params-anchor" ref={panelRef} hidden={!paramToggles(params).length}>
             <button
               className={`chip-btn${panelOpen ? ' active' : ''}`}
               onClick={() => setPanelOpen((v) => !v)}

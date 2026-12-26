@@ -3,6 +3,7 @@ import { net } from 'electron'
 import { claudeVersion, effectiveThinkingLevel } from '@shared/providers'
 import type { ChatHistoryItem, ChatParams, ChatRequest, ProviderConfig, Usage } from '@shared/types'
 import { fileText, prepareSegments } from './attachments'
+import { codeNote, imageType, loadCodeFiles, outputNote, type CodeFile } from './codeExecution'
 import { apiBase, apiKey } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -78,6 +79,9 @@ function buildOptions(params: ChatParams): Omit<Anthropic.MessageStreamParams, '
   if (params.claudeFetch) {
     tools.push({ type: modern ? 'web_fetch_20260318' : 'web_fetch_20250910', name: 'web_fetch' })
   }
+  if (params.claudeCode) {
+    tools.push({ type: modern ? 'code_execution_20260521' : 'code_execution_20250825', name: 'code_execution' })
+  }
   const effort = effectiveThinkingLevel(params) as Anthropic.OutputConfig['effort']
   return {
     model: params.model,
@@ -98,6 +102,41 @@ function toolProgress(block: Anthropic.ServerToolUseBlock): string {
   return ''
 }
 
+/** 文件的扩展名对应的代码语言；HTML、SVG 等不写明，避免显示为图表 */
+const fileLang = (path: string): string =>
+  ({ py: 'python', sh: 'bash', js: 'javascript', json: 'json', sql: 'sql', r: 'r' })[path.split('.').pop() ?? ''] ??
+  'text'
+
+/** 代码执行工具的调用：运行代码或命令，写入、修改文件 */
+function codeCall(block: Anthropic.ServerToolUseBlock): string {
+  const input = (block.input ?? {}) as Record<string, string | undefined>
+  if (block.name === 'code_execution' && input.code) return codeNote('python', input.code)
+  if (block.name === 'bash_code_execution' && input.command) return codeNote('bash', input.command)
+  if (block.name === 'text_editor_code_execution' && input.path) {
+    const { command, path } = input
+    if (command === 'create') return codeNote(fileLang(path), input.file_text ?? '', `[写入文件] ${path}`)
+    if (command === 'str_replace') {
+      const lines = (mark: string, text = ''): string => text.replace(/^/gm, mark)
+      return codeNote('diff', `${lines('- ', input.old_str)}\n${lines('+ ', input.new_str)}`, `[修改文件] ${path}`)
+    }
+    return `[查看文件] ${path}`
+  }
+  return ''
+}
+
+type CodeResult =
+  | Anthropic.CodeExecutionToolResultBlock
+  | Anthropic.BashCodeExecutionToolResultBlock
+  | Anthropic.TextEditorCodeExecutionToolResultBlock
+
+/** 代码执行的结果；读写文件成功时不显示 */
+function codeResult({ content }: CodeResult): string {
+  if ('error_code' in content) return outputNote(content.error_code, true)
+  if (!('return_code' in content)) return ''
+  const output = [('stdout' in content && content.stdout) || '', content.stderr].filter(Boolean).join('\n')
+  return outputNote(output, content.return_code !== 0)
+}
+
 function addUsage(total: Usage | undefined, u: Anthropic.Usage): Usage {
   const prompt = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
   const thoughts = u.output_tokens_details?.thinking_tokens ?? 0
@@ -107,6 +146,19 @@ function addUsage(total: Usage | undefined, u: Anthropic.Usage): Usage {
     outputTokens: (total?.outputTokens ?? 0) + u.output_tokens - thoughts,
     thoughtsTokens: (total?.thoughtsTokens ?? 0) + thoughts,
     totalTokens: (total?.totalTokens ?? 0) + prompt + u.output_tokens
+  }
+}
+
+/** 代码生成的文件；查不到名称时由取回内容时报错 */
+async function codeFile(client: Anthropic, id: string, signal: AbortSignal): Promise<CodeFile> {
+  const info = await client.files.retrieveMetadata(id, null, { signal }).catch(() => null)
+  return {
+    name: info?.filename ?? id,
+    mimeType: info ? imageType(info.filename) : 'image/png',
+    load: async (s) => {
+      const res = await client.files.download(id, null, { signal: s }).catch((e) => Promise.reject(readableError(e)))
+      return res.arrayBuffer()
+    }
   }
 }
 
@@ -126,6 +178,12 @@ async function streamReply(req: ChatRequest, emit: EmitFn, signal: AbortSignal):
   let gotThought = false
   /** 当前文字与之前的文字之间隔着工具调用等内容：另起一段 */
   let textBreak = false
+
+  /** 代码执行：联网搜索的新版工具也用代码筛选网页，这些代码（其中调用了搜索的）不显示 */
+  const pendingCode = new Map<string, string>()
+  const searchCode = new Set<string>()
+  /** 代码生成的文件 */
+  const fileIds: string[] = []
 
   const emitThought = (thought: string, newBlock: boolean): void => {
     emit({ requestId, type: 'delta', thought: newBlock && gotThought ? `\n\n${thought}` : thought })
@@ -154,6 +212,20 @@ async function streamReply(req: ChatRequest, emit: EmitFn, signal: AbortSignal):
         if (block.type === 'web_fetch_tool_result' && block.content.type === 'web_fetch_result') {
           cited.set(block.content.url, block.content.content.title || block.content.url)
         }
+        if (
+          params.claudeCode &&
+          (block.type === 'code_execution_tool_result' ||
+            block.type === 'bash_code_execution_tool_result' ||
+            block.type === 'text_editor_code_execution_tool_result')
+        ) {
+          const code = pendingCode.get(block.tool_use_id)
+          const result = codeResult(block)
+          if (!searchCode.has(block.tool_use_id)) {
+            if (code) emitThought(code, true)
+            if (result) emitThought(result, true)
+          }
+          if ('return_code' in block.content) fileIds.push(...block.content.content.map((f) => f.file_id))
+        }
       } else if (e.type === 'content_block_delta') {
         const { delta } = e
         if (delta.type === 'text_delta' && delta.text) {
@@ -168,7 +240,12 @@ async function streamReply(req: ChatRequest, emit: EmitFn, signal: AbortSignal):
         }
       } else if (e.type === 'content_block_stop') {
         const block = stream.currentMessage?.content[e.index]
-        const progress = block?.type === 'server_tool_use' ? toolProgress(block) : ''
+        if (block?.type !== 'server_tool_use') continue
+        if (block.caller && block.caller.type !== 'direct') searchCode.add(block.caller.tool_id)
+        const code = params.claudeCode ? codeCall(block) : ''
+        // 到得出结果时才知道是不是筛选网页的代码
+        if (block.name === 'code_execution') pendingCode.set(block.id, code)
+        const progress = toolProgress(block) || (block.name === 'code_execution' ? '' : code)
         if (progress) emitThought(progress, true)
       }
     }
@@ -187,7 +264,12 @@ async function streamReply(req: ChatRequest, emit: EmitFn, signal: AbortSignal):
     container = message.container?.id
   }
 
-  if (!gotText && finishReason !== 'end_turn') {
+  const files = await Promise.all(fileIds.map((id) => codeFile(client, id, signal)))
+  const { images, notes } = await loadCodeFiles(files, signal)
+  for (const image of images) emit({ requestId, type: 'delta', image })
+  for (const note of notes) emitThought(note, true)
+
+  if (!gotText && !images.length && finishReason !== 'end_turn') {
     throw new Error(
       finishReason === 'max_tokens'
         ? '模型未返回内容：思考过程已达到输出长度上限'

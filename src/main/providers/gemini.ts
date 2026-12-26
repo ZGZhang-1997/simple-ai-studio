@@ -2,6 +2,7 @@ import { net } from 'electron'
 import { effectiveThinkingLevel, thinkingSpec } from '@shared/providers'
 import type { ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { prepareSegments } from './attachments'
+import { fence } from './codeExecution'
 import { apiBase, apiKey, readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -34,13 +35,6 @@ function buildBody(
   if (Object.keys(thinkingConfig).length) body.generationConfig = { thinkingConfig }
   if (tools.length) body.tools = tools
   return body
-}
-
-/** 代码块；内容中含有连续反引号时使用更长的围栏 */
-function fence(lang: string, content: string): string {
-  const longest = Math.max(2, ...(content.match(/`+/g) ?? []).map((s) => s.length))
-  const mark = '`'.repeat(longest + 1)
-  return `\n\n${mark}${lang}\n${content.replace(/\n$/, '')}\n${mark}\n\n`
 }
 
 const CODE_OUTCOMES: Record<string, string> = {

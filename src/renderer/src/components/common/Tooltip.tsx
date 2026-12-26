@@ -49,7 +49,11 @@ export default function TooltipLayer(): React.JSX.Element | null {
 
     const onOver = (e: MouseEvent): void => {
       mouse = { x: e.clientX, y: e.clientY }
-      const target = e.target instanceof Element ? e.target.closest<HTMLElement>('[title],[data-tip]') : null
+      const over = e.target instanceof Element ? e.target : null
+      // 展开的下拉列表中不显示下拉框本身的提示
+      const target = over?.closest('option, optgroup')
+        ? null
+        : (over?.closest<HTMLElement>('[title],[data-tip]') ?? null)
       if (target === el) return
       release()
       const t = target?.getAttribute('title')

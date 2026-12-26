@@ -30,8 +30,10 @@ export const defaultParams = (): ChatParams => ({
   claudeEffort: null,
   claudeSearch: false,
   claudeFetch: false,
+  claudeCode: false,
   gptEffort: null,
   gptSearch: false,
+  gptCode: false,
   kimiEffort: null,
   kimiSearch: false,
   minimaxEffort: null,
@@ -41,9 +43,11 @@ export const defaultParams = (): ChatParams => ({
   qwenEffort: null,
   qwenSearch: false,
   qwenFetch: false,
+  qwenCode: false,
   grokEffort: null,
   grokSearch: false,
   grokXSearch: false,
+  grokCode: false,
   customEffort: null
 })
 

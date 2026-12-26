@@ -1,9 +1,17 @@
 import { effectiveThinkingLevel, thinkingSpec } from '@shared/providers'
 import { responsesProvider, type ResponsesVendor } from './responses'
 
+/** 代码的输出需要明确要求才返回 */
+const codeOutputs = { include: ['code_interpreter_call.outputs'] }
+
 const gpt: ResponsesVendor = {
   id: 'gpt',
-  tools: (p) => (p.gptSearch ? ['web_search'] : []),
+  tools: (p) => [
+    ...(p.gptSearch ? ['web_search'] : []),
+    // 运行环境由接口自动创建，用最小的 1 GB 内存
+    ...(p.gptCode ? [{ type: 'code_interpreter', container: { type: 'auto' } }] : [])
+  ],
+  extra: (p) => (p.gptCode ? codeOutputs : {}),
   askSummary: (model) => thinkingSpec('gpt', model) !== null,
   // 接口返回所有类型的模型：去掉向量、语音、图片等不能对话的
   usable: (model) =>
@@ -37,10 +45,15 @@ const glm: ResponsesVendor = {
 
 const qwen: ResponsesVendor = {
   id: 'qwen',
-  // 读链接须同时开启联网搜索，并且不能关闭思考
+  // 读链接和代码执行不能关闭思考；读链接还须同时开启联网搜索
   tools: (p) => {
-    const fetch = p.qwenFetch && effectiveThinkingLevel(p) !== 'none'
-    return [...(p.qwenSearch || fetch ? ['web_search'] : []), ...(fetch ? ['web_extractor'] : [])]
+    const thinking = effectiveThinkingLevel(p) !== 'none'
+    const fetch = p.qwenFetch && thinking
+    return [
+      ...(p.qwenSearch || fetch ? ['web_search'] : []),
+      ...(fetch ? ['web_extractor'] : []),
+      ...(p.qwenCode && thinking ? ['code_interpreter'] : [])
+    ]
   },
   // 3.7 及更早的模型用 enable_thinking 关闭思考
   extra: (p) => (effectiveThinkingLevel(p) === 'none' ? { enable_thinking: false } : {}),
@@ -54,7 +67,12 @@ const qwen: ResponsesVendor = {
 
 const grok: ResponsesVendor = {
   id: 'grok',
-  tools: (p) => [...(p.grokSearch ? ['web_search'] : []), ...(p.grokXSearch ? ['x_search'] : [])],
+  tools: (p) => [
+    ...(p.grokSearch ? ['web_search'] : []),
+    ...(p.grokXSearch ? ['x_search'] : []),
+    ...(p.grokCode ? ['code_interpreter'] : [])
+  ],
+  extra: (p) => (p.grokCode ? codeOutputs : {}),
   // 只列出能对话的模型（/models 还包括图片和视频模型）
   modelsUrl: (base) => `${base}/language-models`
 }

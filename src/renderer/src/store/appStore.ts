@@ -22,6 +22,7 @@ import {
   type AuxWindowAction,
   type AuxWindowData,
   type ChatParams,
+  type ModelInfo,
   type ExpiredFile,
   type Folder,
   type PendingFile,
@@ -1586,5 +1587,5 @@ function handleChatEvent(e: ChatEvent): void {
 // =====================================================================
 // 选择器
 // =====================================================================
-export const enabledModels = (settings: Settings, providerId: string): { id: string; name: string }[] =>
+export const enabledModels = (settings: Settings, providerId: string): ModelInfo[] =>
   (settings.providers[providerId]?.models ?? []).filter((m) => m.enabled)

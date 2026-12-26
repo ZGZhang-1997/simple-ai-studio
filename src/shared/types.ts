@@ -74,10 +74,12 @@ export interface ChatParams {
   /** Claude 工具 */
   claudeSearch: boolean
   claudeFetch: boolean
+  claudeCode: boolean
   /** GPT：思考等级（reasoning.effort）；null 表示模型默认（不传） */
   gptEffort: ThinkingLevel | null
   /** GPT 工具 */
   gptSearch: boolean
+  gptCode: boolean
   /** Kimi：思考等级和工具 */
   kimiEffort: ThinkingLevel | null
   kimiSearch: boolean
@@ -91,10 +93,12 @@ export interface ChatParams {
   qwenEffort: ThinkingLevel | null
   qwenSearch: boolean
   qwenFetch: boolean
+  qwenCode: boolean
   /** Grok：思考等级和工具 */
   grokEffort: ThinkingLevel | null
   grokSearch: boolean
   grokXSearch: boolean
+  grokCode: boolean
   /** 自定义厂商（共用）：思考等级 */
   customEffort: ThinkingLevel | null
 }
@@ -257,6 +261,8 @@ export interface ModelInfo {
   enabled: boolean
   /** 手动添加的模型 */
   custom?: boolean
+  /** 用户写的备注 */
+  note?: string
 }
 
 /** 自定义厂商的接口格式，见 providers.ts 中的 PROTOCOLS */

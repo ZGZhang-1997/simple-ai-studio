@@ -1,5 +1,5 @@
 import { providerReady, sortedProviders } from '@shared/providers'
-import type { Settings } from '@shared/types'
+import type { ModelInfo, Settings } from '@shared/types'
 import { enabledModels } from '../../store/appStore'
 
 /** 下拉框选项的值：厂商 ID + 模型 ID（模型 ID 中可能含 “/”，以第一个为界） */
@@ -23,7 +23,7 @@ export default function ModelOptions({
   const groups = sortedProviders(settings.providers)
     .filter((p) => p.id === providerId || providerReady(p))
     .map((p) => {
-      const models = enabledModels(settings, p.id)
+      const models: Pick<ModelInfo, 'id' | 'name' | 'note'>[] = enabledModels(settings, p.id)
       const missing = p.id === providerId && !models.some((m) => m.id === model)
       return { id: p.id, name: p.name, models: missing ? [{ id: model, name: model }, ...models] : models }
     })
@@ -38,7 +38,7 @@ export default function ModelOptions({
         .map((g) => (
           <optgroup key={g.id} label={g.name}>
             {g.models.map((m) => (
-              <option key={m.id} value={modelKey(g.id, m.id)}>
+              <option key={m.id} value={modelKey(g.id, m.id)} data-note={m.note}>
                 {m.name}
               </option>
             ))}

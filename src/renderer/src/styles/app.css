@@ -1558,13 +1558,77 @@ body.resizing .toc-resizer.active {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
-/* 模型列表的滚动条在左侧，其中的内容仍从左到右排列 */
+/* 模型列表：在里层滚动，才能自定滚动条的样式 */
 .model-select::picker(select) {
+  padding: 0;
+  overflow: hidden;
+}
+/* 滚动条在左侧，其中的内容仍从左到右排列 */
+.model-scroll {
   direction: rtl;
+  max-height: calc(50vh - 2px);
+  padding: 0.3rem;
+  overflow-y: auto;
+}
+/* 上下避开列表的圆角 */
+.model-scroll::-webkit-scrollbar-track {
+  margin: var(--radius) 0;
+}
+/* 细条紧贴左边缘；右侧的透明边使可拖动的范围比看到的宽 */
+.model-scroll::-webkit-scrollbar-thumb,
+.model-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+  background-clip: padding-box;
+  border: 0 solid transparent;
+  border-right-width: 0.35rem;
+  border-radius: 0.125rem 0.475rem 0.475rem 0.125rem / 0.125rem;
 }
 .model-select optgroup,
 .model-select option {
   direction: ltr;
+}
+/* 模型的备注：从列表的边缘拉出，只裁去与列表相接的一侧 */
+.model-note-pop {
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+  pointer-events: none;
+}
+.model-note-pop[data-side='right'] {
+  clip-path: inset(-2rem -2rem -2rem 0);
+}
+.model-note-pop[data-side='left'] {
+  clip-path: inset(-2rem 0 -2rem -2rem);
+}
+.model-select:not(:open) + .model-note-pop {
+  display: none;
+}
+.model-note-box {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  animation: note-out 0.16s ease-out;
+}
+.model-note-pop[data-side='right'] .model-note-box {
+  --from: -100%;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.model-note-pop[data-side='left'] .model-note-box {
+  --from: 100%;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+@keyframes note-out {
+  from {
+    transform: translateX(var(--from));
+  }
 }
 .chip-select option {
   min-height: 1.95rem;
@@ -2280,6 +2344,39 @@ body.resizing .toc-resizer.active {
 }
 .chosen-models .model-item {
   cursor: default;
+}
+.chosen-models .model-id {
+  flex: 0 3 auto;
+}
+/* 实在放不下时名称也截短，按钮始终在行内 */
+.chosen-models .model-name {
+  flex-shrink: 1;
+  min-width: calc-size(max-content, min(size, 3rem));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 备注，在模型代号后面 */
+.model-note {
+  flex-shrink: 2;
+  min-width: calc-size(max-content, min(size, 3rem));
+  padding: 0 0.45rem;
+  border-radius: 0.2rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+  line-height: 1.4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-note-input {
+  flex: 0 1 19rem;
+  min-width: 5rem;
+}
+.chosen-models .mini-btn {
+  flex-shrink: 0;
+  margin-right: -0.3rem;
 }
 .model-tag {
   flex-shrink: 0;

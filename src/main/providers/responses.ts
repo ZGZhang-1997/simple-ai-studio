@@ -3,6 +3,7 @@ import { fileRules } from '@shared/attachments'
 import { effectiveThinkingLevel, PROVIDERS } from '@shared/providers'
 import type { Attachment, ChatHistoryItem, ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { fileText, prepareSegments } from './attachments'
+import { codeNote, imageType, loadCodeFiles, outputNote, type CodeFile } from './codeExecution'
 import { apiBase, bearer, errorMessage, readError, readJson, readSse, streamBody } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
@@ -12,8 +13,8 @@ import type { ChatProvider, EmitFn } from './types'
  */
 export interface ResponsesVendor {
   id: string
-  /** 已开启的服务端工具（tools 中各项的 type） */
-  tools(p: ChatParams): string[]
+  /** 已开启的服务端工具：tools 中的各项，只有 type 的写 type 即可 */
+  tools(p: ChatParams): (string | Record<string, unknown>)[]
   /** 该模型的思考内容默认不返回，需要在请求中要求返回摘要 */
   askSummary?(model: string): boolean
   /** 请求中的其他字段 */
@@ -27,13 +28,13 @@ export interface ResponsesVendor {
   /** 文件（图片除外）先上传再引用，返回文件 ID；默认内嵌在请求中 */
   uploadFile?(req: ChatRequest, att: Attachment, data: Buffer, signal: AbortSignal): Promise<string>
   /** 开始调用工具时就给出完整的搜索内容，随即显示；默认等调用结束（有的开始时只是占位的文字） */
-  liveProgress?: boolean
+  liveProgress?(model: string): boolean
   /** 随回复保存、之后各轮需要回传的输出项 */
   keep?(item: OutputItem): boolean
   /** 由保存的内容得到需要回传的输出项，放在该轮回复的正文之前 */
   replay?(saved: unknown): unknown[]
   /** 参考来源只列回答中引用的网页；默认没有引用时列出搜索到的 */
-  citedOnly?: boolean
+  citedOnly?(model: string): boolean
   /** 接口返回的错误改为更明确的说明 */
   explainError?(message: string): string | undefined
   /** 测试连接时请求中的其他字段 */
@@ -59,10 +60,15 @@ interface Annotation {
   type?: string
   url?: string
   title?: string
+  /** GPT：代码生成的文件 */
+  container_id?: string
+  file_id?: string
+  filename?: string
 }
 
 export interface OutputItem {
   type?: string
+  status?: string
   /** GPT：commentary 为调用工具前后的进度说明，final_answer 为正式回答 */
   phase?: string
   action?: SearchAction | null
@@ -74,6 +80,9 @@ export interface OutputItem {
   /** Grok：在 X 上搜索时的工具名称和参数（JSON） */
   name?: string
   input?: string
+  /** 代码执行的代码与输出 */
+  code?: string | null
+  outputs?: { type?: string; logs?: string; url?: string }[] | null
 }
 
 interface ApiResponse {
@@ -143,7 +152,7 @@ function xQuery(item: OutputItem): string {
   }
 }
 
-/** 搜索和读网页的进度，显示在思考过程中 */
+/** 搜索、读网页和代码执行的过程，显示在思考过程中 */
 function progressText(item: OutputItem): string {
   const { type, action } = item
   if (type === 'web_search_call') {
@@ -152,6 +161,12 @@ function progressText(item: OutputItem): string {
     if (action?.type === 'open_page' && action.url) return `[读取网页] ${action.url}`
   }
   if (type === 'web_extractor_call' && item.urls?.length) return `[读取网页] ${item.urls.join('；')}`
+  if (type === 'code_interpreter_call' && item.code) {
+    const logs = (item.outputs ?? []).map((o) => o.logs ?? '').join('')
+    // 有的接口不返回输出
+    const output = item.outputs || item.status === 'failed' ? outputNote(logs, item.status === 'failed') : ''
+    return `${codeNote('python', item.code)}${output}`.trimEnd()
+  }
   const query = type === 'custom_tool_call' ? xQuery(item) : ''
   return query ? `[X 搜索] ${query}` : ''
 }
@@ -185,6 +200,46 @@ class Sources {
   }
 }
 
+/** 代码生成的文件：代码输出的图片，以及回答中引用的运行环境中的文件 */
+class GeneratedFiles {
+  private files = new Map<string, CodeFile>()
+
+  constructor(private config: ProviderConfig) {}
+
+  cite(a: Annotation | undefined): void {
+    const { type, container_id, file_id, filename } = a ?? {}
+    if (type !== 'container_file_citation' || !container_id || !file_id) return
+    const name = filename || file_id
+    this.files.set(file_id, {
+      name,
+      mimeType: imageType(name),
+      load: (signal) =>
+        download(`${apiBase(this.config)}/containers/${container_id}/files/${file_id}/content`, signal, this.config)
+    })
+  }
+
+  collect(item: OutputItem): void {
+    for (const { type, url } of item.outputs ?? []) {
+      if (type !== 'image' || !url) continue
+      const mimeType = /^data:(image\/[\w.+-]+)/.exec(url)?.[1] ?? imageType(url.split('?')[0]) ?? 'image/png'
+      this.files.set(url, { name: '代码输出的图片', mimeType, load: (signal) => download(url, signal) })
+    }
+    if (item.type === 'message') for (const a of item.content?.flatMap((c) => c.annotations ?? []) ?? []) this.cite(a)
+  }
+
+  list(): CodeFile[] {
+    return [...this.files.values()]
+  }
+}
+
+/** config：地址属于该厂商的接口，需要带上 API Key */
+async function download(url: string, signal: AbortSignal, config?: ProviderConfig): Promise<ArrayBuffer> {
+  if (url.startsWith('data:')) return new Uint8Array(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')).buffer
+  const res = await net.fetch(url, { headers: config ? bearer(config) : {}, signal })
+  if (!res.ok) throw new Error(await readError(res))
+  return res.arrayBuffer()
+}
+
 export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
   const headers = (config: ProviderConfig): Record<string, string> => ({
     'Content-Type': 'application/json',
@@ -205,7 +260,7 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
     if (askSummary) reasoning.summary = 'auto'
     if (Object.keys(reasoning).length) body.reasoning = reasoning
     const tools = vendor.tools(params)
-    if (tools.length) body.tools = tools.map((type) => ({ type }))
+    if (tools.length) body.tools = tools.map((t) => (typeof t === 'string' ? { type: t } : t))
     return { ...body, ...vendor.extra?.(params) }
   }
 
@@ -250,7 +305,9 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
       const stream = await streamBody(res)
 
       let final: ApiResponse | undefined
-      const sources = new Sources(vendor.citedOnly)
+      const sources = new Sources(vendor.citedOnly?.(params.model))
+      const files = new GeneratedFiles(provider)
+      const liveProgress = vendor.liveProgress?.(params.model) ?? false
       /** 需要随回复保存的输出项 */
       const kept: OutputItem[] = []
       /** 进度说明所在的输出项 */
@@ -287,13 +344,14 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
           case 'response.output_item.added':
             if (e.item?.phase === 'commentary') commentary.add(index)
             if (e.item?.phase === 'commentary' || e.item?.type === 'reasoning') newThought = true
-            if (e.item && vendor.liveProgress) emitProgress(e.item)
+            if (e.item && liveProgress) emitProgress(e.item)
             break
           case 'response.output_item.done':
             if (!e.item) break
             sources.collect(e.item)
+            files.collect(e.item)
             if (vendor.keep?.(e.item)) kept[index] = e.item
-            if (!vendor.liveProgress) emitProgress(e.item)
+            if (!liveProgress) emitProgress(e.item)
             break
           case 'response.reasoning_summary_part.added':
             newThought = true
@@ -317,11 +375,15 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
             break
           case 'response.output_text.annotation.added':
             sources.cite(e.annotation)
+            files.cite(e.annotation)
             break
           case 'response.completed':
           case 'response.incomplete':
             final = e.response ?? {}
-            final.output?.forEach((item) => sources.collect(item))
+            final.output?.forEach((item) => {
+              sources.collect(item)
+              files.collect(item)
+            })
             break
           case 'response.failed':
             throw failure(e.response?.error?.message || '生成失败')
@@ -338,7 +400,13 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
       if (!final) throw new Error('连接提前中断，回复不完整')
       const reason = final.incomplete_details?.reason
       if (reason === 'content_filter') throw new Error('内容被安全策略拦截')
-      if (!gotText) {
+      const { images, notes } = await loadCodeFiles(files.list(), signal)
+      for (const image of images) emit({ requestId, type: 'delta', image })
+      for (const note of notes) {
+        newThought = true
+        emitThought(note)
+      }
+      if (!gotText && !images.length) {
         throw new Error(
           reason === 'max_output_tokens'
             ? '模型未返回内容：思考过程已达到输出长度上限'

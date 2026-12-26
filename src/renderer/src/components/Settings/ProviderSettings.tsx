@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, Pencil, Plus, RefreshCw, X, XCircle } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, Pencil, Plus, RefreshCw, XCircle } from 'lucide-react'
 import { defaultProvider, PROTOCOLS, providerReady, PROVIDERS, sortedProviders } from '@shared/providers'
-import type { ProviderConfig } from '@shared/types'
+import type { ModelInfo, ProviderConfig } from '@shared/types'
 import { deleteProvider, enabledModels, errText, newId, updateSettings, useApp } from '../../store/appStore'
 import { confirmDialog, showToast, useUi } from '../../store/uiStore'
+import ChosenModel from './ChosenModel'
 import CustomProviderDialog, { type CustomProvider } from './CustomProviderDialog'
 import ModelPicker from './ModelPicker'
 import ProviderPicker from './ProviderPicker'
@@ -83,6 +84,9 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
   const update = (patch: Partial<ProviderConfig>): void =>
     updateSettings((s) => ({ ...s, providers: { ...s.providers, [pid]: { ...s.providers[pid], ...patch } } }))
 
+  const updateModel = (id: string, patch: Partial<ModelInfo>): void =>
+    update({ models: provider.models.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
+
   const enabled = enabledModels(settings, pid)
   const [chosenModel, setTestModel] = useState(enabled[0]?.id ?? meta?.models[0].id ?? '')
   const testModel = chosenModel || (enabled[0]?.id ?? '')
@@ -94,7 +98,11 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
     try {
       const remote = await window.api.listModels(provider)
       const existing = new Map(provider.models.map((m) => [m.id, m]))
-      const merged = remote.map((r) => ({ id: r.id, name: r.name, enabled: existing.get(r.id)?.enabled ?? false }))
+      // 保留是否选用和备注
+      const merged = remote.map((r): ModelInfo => {
+        const { enabled = false, note } = existing.get(r.id) ?? {}
+        return { id: r.id, name: r.name, enabled, note }
+      })
       // 保留手动添加的模型
       for (const m of provider.models) if (!remote.some((r) => r.id === m.id) && m.custom) merged.push(m)
       update({ models: merged })
@@ -227,28 +235,18 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
         </div>
         <div className="chosen-models">
           {enabled.length ? (
-            provider.models
-              .filter((m) => m.enabled)
-              .map((m) => (
-                <div key={m.id} className="model-item">
-                  <span className="model-name">{m.name}</span>
-                  <span className="model-id">{m.id}</span>
-                  {m.custom && <span className="model-tag">手动添加</span>}
-                  <button
-                    className="icon-btn"
-                    title={m.custom ? '删除这个手动添加的模型' : '不再使用'}
-                    onClick={() =>
-                      update({
-                        models: m.custom
-                          ? provider.models.filter((x) => x.id !== m.id)
-                          : provider.models.map((x) => (x.id === m.id ? { ...x, enabled: false } : x))
-                      })
-                    }
-                  >
-                    <X size="0.95em" />
-                  </button>
-                </div>
-              ))
+            enabled.map((m) => (
+              <ChosenModel
+                key={m.id}
+                model={m}
+                onNote={(note) => updateModel(m.id, { note })}
+                onRemove={() =>
+                  m.custom
+                    ? update({ models: provider.models.filter((x) => x.id !== m.id) })
+                    : updateModel(m.id, { enabled: false })
+                }
+              />
+            ))
           ) : (
             <div className="empty-hint">尚未选择模型</div>
           )}
