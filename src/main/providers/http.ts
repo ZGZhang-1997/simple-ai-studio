@@ -1,14 +1,30 @@
+/** 错误说明：各厂商放在 error.message、error、message 或 msg 中 */
+export function errorMessage(body: string): string | undefined {
+  try {
+    const j = JSON.parse(body)
+    const e = Array.isArray(j) ? j[0] : j
+    const msg = e?.error?.message ?? e?.error ?? e?.message ?? e?.msg
+    return typeof msg === 'string' && msg ? msg : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** 从错误响应中提取可读的信息 */
 export async function readError(res: Response): Promise<string> {
   const body = await res.text().catch(() => '')
-  try {
-    const j = JSON.parse(body)
-    const msg = j?.error?.message ?? j?.[0]?.error?.message
-    if (msg) return `HTTP ${res.status}: ${msg}`
-  } catch {
-    /* 非 JSON */
-  }
+  const msg = errorMessage(body)
+  if (msg) return `HTTP ${res.status}: ${msg}`
   return `HTTP ${res.status} ${res.statusText}${body ? `: ${body.slice(0, 500)}` : ''}`
+}
+
+/** 读取 JSON 响应；GLM 的错误可能以 HTTP 200 返回：{"code":401,"msg":"…","success":false} */
+export async function readJson<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new Error(await readError(res))
+  const body = await res.text()
+  const j = JSON.parse(body)
+  if (j.error || j.success === false) throw new Error(errorMessage(body) ?? body.slice(0, 500))
+  return j
 }
 
 /** 逐行解析 SSE 流，对每个 data: 负载调用 onData */

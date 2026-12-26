@@ -5,8 +5,7 @@ import type { ChatParams, PendingFile } from '@shared/types'
 import { fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, setFileDialogDir, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { isModKey, MOD_KEY } from '../../lib/platform'
-import { defaultParams } from '@shared/defaults'
-import { countCustomParams } from '@shared/providers'
+import { countCustomParams, togglesOff } from '@shared/providers'
 import { alertDialog, useUi } from '../../store/uiStore'
 import FileChip from './FileChip'
 import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
@@ -320,21 +319,7 @@ export default function Composer({
               <div className="popover params-popover">
                 <div className="popover-head">
                   <span>模型设置</span>
-                  <button
-                    className="link-btn"
-                    onClick={() => {
-                      const {
-                        providerId: _p,
-                        model: _m,
-                        systemPromptId: _s,
-                        thinkingLevel: _t,
-                        claudeEffort: _c,
-                        gptEffort: _g,
-                        ...rest
-                      } = defaultParams()
-                      updateParams(sessionId, rest)
-                    }}
-                  >
+                  <button className="link-btn" onClick={() => updateParams(sessionId, togglesOff())}>
                     恢复默认
                   </button>
                 </div>

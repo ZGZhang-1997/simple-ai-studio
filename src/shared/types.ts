@@ -76,6 +76,23 @@ export interface ChatParams {
   gptEffort: ThinkingLevel | null
   /** GPT 工具 */
   gptSearch: boolean
+  /** Kimi：思考等级和工具 */
+  kimiEffort: ThinkingLevel | null
+  kimiSearch: boolean
+  /** MiniMax：思考等级和工具 */
+  minimaxEffort: ThinkingLevel | null
+  minimaxSearch: boolean
+  /** GLM：思考等级和工具 */
+  glmEffort: ThinkingLevel | null
+  glmSearch: boolean
+  /** Qwen：思考等级和工具 */
+  qwenEffort: ThinkingLevel | null
+  qwenSearch: boolean
+  qwenFetch: boolean
+  /** Grok：思考等级和工具 */
+  grokEffort: ThinkingLevel | null
+  grokSearch: boolean
+  grokXSearch: boolean
 }
 
 export interface Usage {

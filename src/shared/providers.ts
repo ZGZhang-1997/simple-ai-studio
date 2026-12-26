@@ -66,6 +66,72 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     keyUrl: 'https://platform.openai.com/api-keys',
     keyPlaceholder: '在 OpenAI 平台获取的 API Key',
     pathHint: '/responses'
+  },
+  kimi: {
+    id: 'kimi',
+    name: 'Kimi',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    models: [
+      { id: 'kimi-k3.1-pro', name: 'Kimi K3.1 Pro' },
+      { id: 'kimi-k3.1-pro-highspeed', name: 'Kimi K3.1 Pro Highspeed' },
+      { id: 'kimi-k3', name: 'Kimi K3' }
+    ],
+    keyUrl: 'https://platform.kimi.com/console/api-keys',
+    keyPlaceholder: '在 Kimi 开放平台获取的 API Key',
+    pathHint: '/responses'
+  },
+  minimax: {
+    id: 'minimax',
+    name: 'MiniMax',
+    baseUrl: 'https://api.minimax.cn/v1',
+    models: [
+      { id: 'MiniMax-M4', name: 'MiniMax M4' },
+      { id: 'MiniMax-M4-Highspeed', name: 'MiniMax M4 Highspeed' },
+      { id: 'MiniMax-M3.1-Flash', name: 'MiniMax M3.1 Flash' }
+    ],
+    keyUrl: 'https://platform.minimax.cn/user-center/basic-information/interface-key',
+    keyPlaceholder: '在 MiniMax 开放平台获取的 API Key',
+    pathHint: '/responses'
+  },
+  glm: {
+    id: 'glm',
+    name: 'GLM',
+    baseUrl: 'https://open.bigmodel.cn/api/v1',
+    models: [
+      { id: 'glm-5.4', name: 'GLM-5.4' },
+      { id: 'glm-5.3-flash', name: 'GLM-5.3-Flash' },
+      { id: 'glm-5.3-flashx', name: 'GLM-5.3-FlashX' }
+    ],
+    keyUrl: 'https://bigmodel.cn/usercenter/proj-mgmt/apikeys',
+    keyPlaceholder: '在智谱开放平台获取的 API Key',
+    pathHint: '/responses'
+  },
+  qwen: {
+    id: 'qwen',
+    name: 'Qwen',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: [
+      { id: 'qwen4-max', name: 'Qwen4-Max' },
+      { id: 'qwen3.8-max', name: 'Qwen3.8-Max' },
+      { id: 'qwen3.7-plus', name: 'Qwen3.7-Plus' },
+      { id: 'qwen3.8-flash', name: 'Qwen3.8-Flash' }
+    ],
+    keyUrl: 'https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key',
+    keyPlaceholder: '在阿里云百炼获取的 API Key',
+    pathHint: '/responses'
+  },
+  grok: {
+    id: 'grok',
+    name: 'Grok',
+    baseUrl: 'https://api.grok.com/v1',
+    models: [
+      { id: 'grok-4.7', name: 'Grok 4.7' },
+      { id: 'grok-4.5', name: 'Grok 4.5' },
+      { id: 'grok-4.3', name: 'Grok 4.3' }
+    ],
+    keyUrl: 'https://console.x.ai/team/default/api-keys',
+    keyPlaceholder: '在 xAI Console 获取的 API Key',
+    pathHint: '/responses'
   }
 }
 
@@ -81,6 +147,11 @@ export const defaultProvider = (id: string): ProviderConfig => {
     models: (meta?.models ?? []).map((m) => ({ ...m, enabled: true }))
   }
 }
+
+/** ChatParams 中类型为 T 的各项 */
+type KeysOf<T> = {
+  [K in keyof ChatParams]: [ChatParams[K], T] extends [T, ChatParams[K]] ? K : never
+}[keyof ChatParams]
 
 // ---------- 思考等级 ----------
 export interface ThinkingSpec {
@@ -181,10 +252,54 @@ function gptThinking(model: string): ThinkingSpec | null {
   return /^(gpt-([5-9]|\d{2})|o\d)/.test(id) ? spec(null, 'low', 'medium', 'high') : null
 }
 
+/** https://platform.kimi.com/docs/api/responses（2026-12-26） */
+function kimiThinking(model: string): ThinkingSpec | null {
+  if (/^kimi-k3(\.1-pro(-highspeed)?)?$/.test(model)) return spec('max', 'low', 'high', 'max')
+  if (model === 'kimi-k3.2-flash') return spec('max', ...upToMax)
+  return /^kimi-k([3-9]|\d{2})/.test(model) ? spec(null, 'low', 'high', 'max') : null
+}
+
+/** https://platform.minimaxi.com/docs/guides/text-models-matrix（2026-12-26）；M3 不能调节 */
+function minimaxThinking(model: string): ThinkingSpec | null {
+  if (/^MiniMax-(M4(-Highspeed)?|M3\.1-Flash)$/.test(model)) return spec('max', ...upToMax)
+  if (model === 'DeepSeek-Flash') return spec('high', 'none', ...upToMax)
+  return /^MiniMax-M([4-9]|\d{2})/.test(model) ? spec(null, 'low', 'medium', 'high') : null
+}
+
+/** https://docs.bigmodel.cn/cn/guide/capabilities/thinking（2026-12-26）；5.1 及更早的不能调节 */
+function glmThinking(model: string): ThinkingSpec | null {
+  if (/^glm-5\.[34](-|$)/.test(model)) return spec('max', 'low', 'high', 'max')
+  if (/^glm-5\.2(-|$)/.test(model)) return spec('max', 'none', 'high', 'max')
+  return /^glm-(5\.[5-9]|[6-9]|\d{2})/.test(model) ? spec(null, 'low', 'high', 'max') : null
+}
+
+/** https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-responses（2026-12-26） */
+function qwenThinking(model: string): ThinkingSpec | null {
+  if (/^qwen4/.test(model)) return spec(model === 'qwen4-max' ? 'high' : null, 'none', 'low', 'high', 'xhigh')
+  if (/^qwen3\.8/.test(model)) return spec('xhigh', 'none', 'low', 'medium', 'xhigh')
+  // 3.5～3.7 默认思考，只能关闭
+  if (/^qwen3\.[5-7]/.test(model)) return spec(null, 'none')
+  return /^qwen([5-9]|\d{2})/.test(model) ? spec(null, 'low', 'medium', 'high') : null
+}
+
+/** https://docs.grok.com/developers/model-capabilities/text/reasoning（2026-12-26）；4.20 不能调节 */
+function grokThinking(model: string): ThinkingSpec | null {
+  const id = model.replace(/-latest$/, '')
+  if (id === 'grok-4.7' || id === 'grok-4.6') return spec('high', 'low', 'medium', 'high', 'xhigh')
+  if (id === 'grok-4.5') return spec('high', 'low', 'medium', 'high')
+  if (id === 'grok-4.3') return spec('low', 'none', 'low', 'medium')
+  return /^grok-(4\.[89]|[5-9]|\d{2})/.test(id) ? spec(null, 'low', 'medium', 'high') : null
+}
+
 const THINKING_SPECS: Record<string, (model: string) => ThinkingSpec | null> = {
   gemini: geminiThinking,
   claude: claudeThinking,
-  gpt: gptThinking
+  gpt: gptThinking,
+  kimi: kimiThinking,
+  minimax: minimaxThinking,
+  glm: glmThinking,
+  qwen: qwenThinking,
+  grok: grokThinking
 }
 
 /** 返回 null 表示该模型不支持设置思考等级；没有资料的模型给出通用等级，默认等级未知 */
@@ -192,8 +307,16 @@ export const thinkingSpec = (providerId: string, model: string): ThinkingSpec | 
   THINKING_SPECS[providerId]?.(model) ?? null
 
 /** 各厂商的思考等级分别保存在哪一项设置中 */
-export type ThinkingKey = 'thinkingLevel' | 'claudeEffort' | 'gptEffort'
-const THINKING_KEYS: Record<string, ThinkingKey> = { claude: 'claudeEffort', gpt: 'gptEffort' }
+export type ThinkingKey = KeysOf<ThinkingLevel | null>
+const THINKING_KEYS: Record<string, ThinkingKey> = {
+  claude: 'claudeEffort',
+  gpt: 'gptEffort',
+  kimi: 'kimiEffort',
+  minimax: 'minimaxEffort',
+  glm: 'glmEffort',
+  qwen: 'qwenEffort',
+  grok: 'grokEffort'
+}
 export const thinkingKey = (providerId: string): ThinkingKey => THINKING_KEYS[providerId] ?? 'thinkingLevel'
 
 /** 实际需要传给接口的思考等级：选的是默认等级或模型不支持的等级时不传 */
@@ -206,13 +329,57 @@ export function effectiveThinkingLevel(p: ChatParams): ThinkingLevel | null {
 /** 官方文档只说明 deepseek-flash 支持联网搜索和读链接 */
 export const deepseekWebTools = (model: string): boolean => model === 'deepseek-flash'
 
-/** 「参数」面板中已开启的设置个数，只计算当前厂商的设置 */
-export function countCustomParams(p: ChatParams): number {
-  const on: Record<string, boolean[]> = {
-    gemini: [p.codeExecution, p.googleSearch, p.urlContext],
-    deepseek: [p.webSearch, p.readUrl],
-    claude: [p.claudeSearch, p.claudeFetch],
-    gpt: [p.gptSearch]
-  }
-  return (on[p.providerId] ?? []).filter(Boolean).length
+// ---------- 「参数」面板 ----------
+export interface ParamToggle {
+  key: KeysOf<boolean>
+  label: string
+  hint: string
 }
+
+const search = (key: ParamToggle['key'], hint = 'web_search：联网搜索并给出来源'): ParamToggle => ({
+  key,
+  label: '联网搜索',
+  hint
+})
+
+/** 各厂商的开关 */
+const PARAM_TOGGLES: Record<string, ParamToggle[]> = {
+  gemini: [
+    { key: 'codeExecution', label: '代码执行', hint: 'code_execution：编写并运行 Python 代码' },
+    { key: 'googleSearch', label: 'Google 搜索', hint: 'google_search：联网搜索并给出来源' },
+    { key: 'urlContext', label: 'URL 上下文', hint: 'url_context：读取提问中的网页链接' }
+  ],
+  deepseek: [
+    search('webSearch', 'deepseek_web_search：联网搜索并给出来源'),
+    { key: 'readUrl', label: '读链接', hint: 'deepseek_read_url：读取提问中的网页链接' }
+  ],
+  claude: [
+    search('claudeSearch'),
+    { key: 'claudeFetch', label: '读链接', hint: 'web_fetch：读取提问中的网页和 PDF 链接' }
+  ],
+  gpt: [search('gptSearch', 'web_search：联网搜索、打开网页并给出来源')],
+  kimi: [search('kimiSearch')],
+  minimax: [search('minimaxSearch', 'web_search：联网搜索（接口不提供来源）')],
+  glm: [search('glmSearch')],
+  qwen: [
+    search('qwenSearch'),
+    { key: 'qwenFetch', label: '读链接', hint: 'web_extractor：读取网页，同时会开启联网搜索；关闭思考时不可用' }
+  ],
+  grok: [
+    search('grokSearch', 'web_search：联网搜索、打开网页并给出来源'),
+    { key: 'grokXSearch', label: 'X 搜索', hint: 'x_search：搜索 X（推特）上的帖子和用户' }
+  ]
+}
+
+export const paramToggles = (providerId: string): ParamToggle[] => PARAM_TOGGLES[providerId] ?? []
+
+/** 已开启的开关个数，只计算当前厂商的 */
+export const countCustomParams = (p: ChatParams): number => paramToggles(p.providerId).filter((t) => p[t.key]).length
+
+/** 「恢复默认」：关闭所有厂商的开关 */
+export const togglesOff = (): Partial<ChatParams> =>
+  Object.fromEntries(
+    Object.values(PARAM_TOGGLES)
+      .flat()
+      .map((t) => [t.key, false])
+  )

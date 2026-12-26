@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, X, XCircle } from 'lucide-react'
 import { providerMeta } from '@shared/providers'
 import type { ProviderConfig } from '@shared/types'
-import { enabledModels, updateSettings, useApp } from '../../store/appStore'
+import { enabledModels, errText, updateSettings, useApp } from '../../store/appStore'
 import { showToast, useUi } from '../../store/uiStore'
 import ModelPicker from './ModelPicker'
 
@@ -61,7 +61,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
       showToast(`已获取 ${remote.length} 个模型，请勾选需要使用的模型`)
       setPickerOpen(true)
     } catch (e) {
-      showToast(`获取失败：${(e as Error).message}`)
+      showToast(`获取失败：${errText(e)}`)
     } finally {
       setFetching(false)
     }
@@ -74,7 +74,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
       const reply = await window.api.testProvider(provider, testModel)
       setTestResult({ ok: true, text: `连接成功：${reply.slice(0, 80)}` })
     } catch (e) {
-      setTestResult({ ok: false, text: (e as Error).message })
+      setTestResult({ ok: false, text: errText(e) })
     } finally {
       setTesting(false)
     }

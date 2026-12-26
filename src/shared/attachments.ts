@@ -1,13 +1,14 @@
 import type { Attachment, AttachmentKind } from './types'
 
-type ProviderId = 'gemini' | 'deepseek' | 'claude' | 'gpt'
+type ProviderId = 'gemini' | 'deepseek' | 'claude' | 'gpt' | 'kimi' | 'minimax' | 'glm' | 'qwen' | 'grok'
 
 /**
  * 可发送的文件类型（按扩展名）。表中没有的扩展名，内容是 UTF-8 文本时按文本文件发送。
  *  - text / image / pdf / audio / video：Gemini 以内嵌数据发送（文本文件按 text/plain）
  *  - text / image / pdf / office：DeepSeek 图片以内嵌数据发送，文本文件和文档先上传到其文件接口再引用
  *  - text / image / pdf：Claude 图片和 PDF 以内嵌数据发送，文本文件的内容直接写在提问中
- *  - text / image / pdf / office：GPT 图片和文档以内嵌数据发送，文本文件的内容直接写在提问中
+ *  - text / image / pdf / office：GPT、GLM 图片和文档以内嵌数据发送，文本文件的内容直接写在提问中
+ *  - text / image：Kimi、MiniMax、Qwen、Grok 同上，但接口不接受内嵌的文档
  */
 export const FILE_TYPES: Record<string, { mimeType: string; kind: AttachmentKind }> = {
   png: { mimeType: 'image/png', kind: 'image' },
@@ -54,14 +55,24 @@ const IMAGE_TYPES: Record<ProviderId, string[]> = {
   gemini: ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'],
   deepseek: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
   claude: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
-  gpt: ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+  gpt: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+  kimi: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/heic', 'image/heif'],
+  minimax: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+  glm: ['image/png', 'image/jpeg'],
+  qwen: ['image/png', 'image/jpeg', 'image/webp', 'image/heic'],
+  grok: ['image/png', 'image/jpeg', 'image/webp']
 }
 
 const KINDS: Record<ProviderId, AttachmentKind[]> = {
   gemini: ['text', 'image', 'pdf', 'audio', 'video'],
   deepseek: ['text', 'image', 'pdf', 'office'],
   claude: ['text', 'image', 'pdf'],
-  gpt: ['text', 'image', 'pdf', 'office']
+  gpt: ['text', 'image', 'pdf', 'office'],
+  kimi: ['text', 'image'],
+  minimax: ['text', 'image'],
+  glm: ['text', 'image', 'pdf', 'office'],
+  qwen: ['text', 'image'],
+  grok: ['text', 'image']
 }
 
 /** 当前模型厂商能否接收该文件 */
@@ -76,7 +87,12 @@ export const SUPPORTED_TEXT: Record<ProviderId, string> = {
   gemini: '文本文件、图片（PNG、JPEG、WebP、HEIC）、PDF、音频、视频',
   deepseek: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint',
   claude: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF',
-  gpt: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint'
+  gpt: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint',
+  kimi: '文本文件、图片（PNG、JPEG、WebP、GIF、HEIC）',
+  minimax: '文本文件、图片（PNG、JPEG、WebP、GIF）',
+  glm: '文本文件、图片（PNG、JPEG）、PDF、Word、PowerPoint',
+  qwen: '文本文件、图片（PNG、JPEG、WebP、HEIC）',
+  grok: '文本文件、图片（PNG、JPEG、WebP）'
 }
 
 export function fmtSize(bytes: number): string {

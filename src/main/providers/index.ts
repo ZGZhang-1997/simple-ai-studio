@@ -1,15 +1,12 @@
 import { claudeProvider } from './claude'
 import { deepseekProvider } from './deepseek'
 import { geminiProvider } from './gemini'
-import { gptProvider } from './gpt'
+import { responsesProviders } from './responsesVendors'
 import type { ChatProvider } from './types'
 
-const providers: Record<string, ChatProvider> = {
-  [geminiProvider.id]: geminiProvider,
-  [deepseekProvider.id]: deepseekProvider,
-  [claudeProvider.id]: claudeProvider,
-  [gptProvider.id]: gptProvider
-}
+const providers: Record<string, ChatProvider> = Object.fromEntries(
+  [geminiProvider, deepseekProvider, claudeProvider, ...responsesProviders].map((p) => [p.id, p])
+)
 
 export function getProvider(id: string): ChatProvider {
   const p = providers[id]

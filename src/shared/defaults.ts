@@ -30,7 +30,19 @@ export const defaultParams = (): ChatParams => ({
   claudeSearch: false,
   claudeFetch: false,
   gptEffort: null,
-  gptSearch: false
+  gptSearch: false,
+  kimiEffort: null,
+  kimiSearch: false,
+  minimaxEffort: null,
+  minimaxSearch: false,
+  glmEffort: null,
+  glmSearch: false,
+  qwenEffort: null,
+  qwenSearch: false,
+  qwenFetch: false,
+  grokEffort: null,
+  grokSearch: false,
+  grokXSearch: false
 })
 
 /** 新会话参照的最近发送过文字的会话数 */
