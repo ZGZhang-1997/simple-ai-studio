@@ -33,6 +33,7 @@ import {
   type Tree,
   type Turn
 } from '@shared/types'
+import { providerReady } from '@shared/providers'
 import { IMPORT_MODEL_LABEL, type ImportedChat, type ImportSource } from '@shared/chatImport'
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
@@ -236,6 +237,15 @@ function normalizeSession(data: SessionData | null, id: string, settings: Settin
 export function updateSettings(fn: (s: Settings) => Settings): void {
   set({ settings: fn(get().settings) })
   saveSettingsSoon()
+}
+
+/** 删除自定义的厂商；用它生成会话名的改回使用会话自己的模型 */
+export function deleteProvider(id: string): void {
+  updateSettings((s) => {
+    const { [id]: _deleted, ...providers } = s.providers
+    const titleGen = s.titleGen.providerId === id ? { ...s.titleGen, providerId: '', model: '' } : s.titleGen
+    return { ...s, providers, titleGen }
+  })
 }
 
 function updateUi(patch: Partial<Settings['ui']>): void {
@@ -632,6 +642,8 @@ export function cleanTitle(text: string): string {
   return t.slice(0, 80)
 }
 
+const PROVIDER_DELETED = '这个会话使用的厂商已被删除，请重新选择模型。'
+
 /** 把会话中所有提问（不含回复和文件）发给设置中的模型，返回建议的会话名 */
 function requestTitle(sessionId: string): Promise<string> {
   const { settings, sessions } = get()
@@ -642,9 +654,10 @@ function requestTitle(sessionId: string): Promise<string> {
   const providerId = gen.providerId || s.params.providerId
   const model = gen.providerId ? gen.model : s.params.model
   const provider = settings.providers[providerId]
-  if (!provider) return Promise.reject(new Error(`未找到模型厂商：${providerId}`))
-  if (!provider.apiKey.trim()) {
-    return Promise.reject(new Error(`没有填写 ${provider.name} 的 API Key，请在 设置 → 模型api配置 中填写，或在 设置 → 会话 中换用其他模型。`))
+  if (!provider) return Promise.reject(new Error(PROVIDER_DELETED))
+  if (!providerReady(provider)) {
+    const missing = provider.protocol ? 'API 地址' : 'API Key'
+    return Promise.reject(new Error(`没有填写 ${provider.name} 的 ${missing}，请在 设置 → 模型api配置 中填写，或在 设置 → 会话 中换用其他模型。`))
   }
   const text = questions.map((q, i) => `【提问 ${i + 1}】\n${q}`).join('\n\n')
   const requestId = newId()
@@ -1489,7 +1502,7 @@ function startStream(sessionId: string, turnId: string): void {
   pinTab(sessionId)
 
   if (!provider) {
-    handleChatEvent({ requestId, type: 'error', message: `未找到模型厂商：${s.params.providerId}` })
+    handleChatEvent({ requestId, type: 'error', message: PROVIDER_DELETED })
     return
   }
   api

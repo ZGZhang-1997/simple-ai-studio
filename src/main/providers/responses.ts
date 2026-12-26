@@ -1,13 +1,14 @@
 import { net } from 'electron'
+import { fileRules } from '@shared/attachments'
 import { effectiveThinkingLevel, PROVIDERS } from '@shared/providers'
-import type { ChatHistoryItem, ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
+import type { Attachment, ChatHistoryItem, ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { fileText, prepareSegments } from './attachments'
-import { errorMessage, readError, readJson, readSse } from './http'
+import { apiBase, bearer, errorMessage, readError, readJson, readSse, streamBody } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
 /**
  * 使用 Responses API 的厂商：OpenAI，以及提供兼容接口的厂商。
- * 请求和返回的格式相同，不同之处写在这里；各厂商见 responsesVendors.ts。
+ * 请求和返回的格式相同，不同之处写在这里；各厂商见 responsesVendors.ts 和 deepseek.ts。
  */
 export interface ResponsesVendor {
   id: string
@@ -23,6 +24,20 @@ export interface ResponsesVendor {
   usable?(model: string): boolean
   /** 模型列表可能不全：补上列表中没有的默认模型 */
   listIncomplete?: boolean
+  /** 文件（图片除外）先上传再引用，返回文件 ID；默认内嵌在请求中 */
+  uploadFile?(req: ChatRequest, att: Attachment, data: Buffer, signal: AbortSignal): Promise<string>
+  /** 开始调用工具时就给出完整的搜索内容，随即显示；默认等调用结束（有的开始时只是占位的文字） */
+  liveProgress?: boolean
+  /** 随回复保存、之后各轮需要回传的输出项 */
+  keep?(item: OutputItem): boolean
+  /** 由保存的内容得到需要回传的输出项，放在该轮回复的正文之前 */
+  replay?(saved: unknown): unknown[]
+  /** 参考来源只列回答中引用的网页；默认没有引用时列出搜索到的 */
+  citedOnly?: boolean
+  /** 接口返回的错误改为更明确的说明 */
+  explainError?(message: string): string | undefined
+  /** 测试连接时请求中的其他字段 */
+  testExtra?: Record<string, unknown>
 }
 
 interface SearchAction {
@@ -46,7 +61,7 @@ interface Annotation {
   title?: string
 }
 
-interface OutputItem {
+export interface OutputItem {
   type?: string
   /** GPT：commentary 为调用工具前后的进度说明，final_answer 为正式回答 */
   phase?: string
@@ -83,26 +98,38 @@ interface ApiEvent {
   response?: ApiResponse
 }
 
-async function userContent(sessionId: string, providerId: string, h: ChatHistoryItem): Promise<unknown[]> {
-  const segments = await prepareSegments(sessionId, providerId, h)
-  return segments.map((s) => {
-    if (s.type === 'text') return { type: 'input_text', text: s.text }
-    const { att } = s
-    if (att.kind === 'text') return { type: 'input_text', text: fileText(s.data) }
-    const url = `data:${att.mimeType};base64,${s.data.toString('base64')}`
-    return att.kind === 'image'
-      ? { type: 'input_image', image_url: url }
-      : { type: 'input_file', filename: att.name, file_data: url }
-  })
+async function userContent(
+  vendor: ResponsesVendor,
+  req: ChatRequest,
+  h: ChatHistoryItem,
+  signal: AbortSignal
+): Promise<unknown[]> {
+  const content: unknown[] = []
+  for (const s of await prepareSegments(req.sessionId, fileRules(req.provider), h)) {
+    if (s.type === 'text') {
+      content.push({ type: 'input_text', text: s.text })
+      continue
+    }
+    const { att, data } = s
+    const url = (): string => `data:${att.mimeType};base64,${data.toString('base64')}`
+    if (att.kind === 'image') content.push({ type: 'input_image', image_url: url() })
+    else if (vendor.uploadFile) {
+      content.push({ type: 'input_file', file_id: await vendor.uploadFile(req, att, data, signal) })
+    } else if (att.kind === 'text') content.push({ type: 'input_text', text: fileText(data) })
+    else content.push({ type: 'input_file', filename: att.name, file_data: url() })
+  }
+  return content
 }
 
-async function buildInput(req: ChatRequest): Promise<unknown[]> {
+async function buildInput(vendor: ResponsesVendor, req: ChatRequest, signal: AbortSignal): Promise<unknown[]> {
   const input: unknown[] = []
   for (const h of req.history) {
     if (h.role === 'user') {
-      const content = await userContent(req.sessionId, req.params.providerId, h)
-      input.push({ type: 'message', role: 'user', content })
-    } else if (h.text.trim()) input.push({ type: 'message', role: 'assistant', content: h.text })
+      input.push({ type: 'message', role: 'user', content: await userContent(vendor, req, h, signal) })
+      continue
+    }
+    if (h.toolCalls) input.push(...(vendor.replay?.(h.toolCalls) ?? []))
+    if (h.text.trim()) input.push({ type: 'message', role: 'assistant', content: h.text })
   }
   return input
 }
@@ -129,10 +156,12 @@ function progressText(item: OutputItem): string {
   return query ? `[X 搜索] ${query}` : ''
 }
 
-/** 参考来源：接口标明了引用的网页时只列这些，否则列出搜索到和读取过的网页 */
+/** 参考来源：接口标明了引用的网页时只列这些，否则列出搜索到和读取过的网页（citedOnly 时不列） */
 class Sources {
   private cited = new Map<string, Source>()
   private found = new Map<string, Source>()
+
+  constructor(private citedOnly = false) {}
 
   private add(to: Map<string, Source>, url: string | undefined, title: string | undefined): void {
     // Grok 的标题只是序号，用网址代替
@@ -152,19 +181,18 @@ class Sources {
   }
 
   list(): Source[] {
-    return [...(this.cited.size ? this.cited : this.found).values()]
+    return [...(this.cited.size || this.citedOnly ? this.cited : this.found).values()]
   }
 }
 
 export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
-  const meta = PROVIDERS[vendor.id]
+  const headers = (config: ProviderConfig): Record<string, string> => ({
+    'Content-Type': 'application/json',
+    ...bearer(config)
+  })
 
-  const apiBase = (config: ProviderConfig): string => (config.baseUrl.trim() || meta.baseUrl).replace(/\/+$/, '')
-
-  const headers = (config: ProviderConfig): Record<string, string> => {
-    if (!config.apiKey.trim()) throw new Error(`尚未配置 ${meta.name} API Key，请在 设置 → 模型api配置 中填写`)
-    return { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey.trim()}` }
-  }
+  /** 请求失败时的错误 */
+  const failure = (message: string): Error => new Error(vendor.explainError?.(message) ?? message)
 
   function buildBody(req: ChatRequest, input: unknown[], askSummary: boolean): Record<string, unknown> {
     const { params } = req
@@ -187,21 +215,22 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
     async listModels(config) {
       const base = apiBase(config)
       const res = await net.fetch(vendor.modelsUrl?.(base) ?? `${base}/models`, { headers: headers(config) })
-      type Item = { id: string; created?: number }
+      type Item = { id: string; name?: string; created?: number }
       const j = await readJson<{ data?: Item[]; models?: Item[] }>(res)
-      // 接口不提供显示名称
-      const names = new Map(meta.models.map((m) => [m.id, m.name]))
+      // 多数接口不提供显示名称
+      const known = PROVIDERS[config.id]?.models ?? []
+      const names = new Map(known.map((m) => [m.id, m.name]))
       const list = (j.data ?? j.models ?? [])
         .filter((m) => vendor.usable?.(m.id) ?? true)
         .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
-        .map((m) => ({ id: m.id, name: names.get(m.id) ?? m.id }))
-      const missing = vendor.listIncomplete ? meta.models.filter((m) => !list.some((l) => l.id === m.id)) : []
+        .map((m) => ({ id: m.id, name: names.get(m.id) || m.name || m.id }))
+      const missing = vendor.listIncomplete ? known.filter((m) => !list.some((l) => l.id === m.id)) : []
       return [...list, ...missing]
     },
 
     async streamChat(req: ChatRequest, emit: EmitFn, signal: AbortSignal) {
       const { requestId, provider, params } = req
-      const input = await buildInput(req)
+      const input = await buildInput(vendor, req, signal)
       const post = (askSummary: boolean): Promise<Response> =>
         net.fetch(`${apiBase(provider)}/responses`, {
           method: 'POST',
@@ -214,18 +243,16 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
       if (askSummary && res.status === 400) {
         // 有的模型或未经验证的账号不能获取思考摘要：不要求摘要再试一次
         const error = await readError(res)
-        if (!/summar/i.test(error)) throw new Error(error)
+        if (!/summar|reasoning/i.test(error)) throw failure(error)
         res = await post(false)
       }
-      if (!res.ok || !res.body) throw new Error(await readError(res))
-      if (/\bjson\b/i.test(res.headers.get('content-type') ?? '')) {
-        // 没有返回数据流：GLM 的错误可能以 HTTP 200 返回
-        const body = await res.text()
-        throw new Error(errorMessage(body) ?? `接口没有返回数据流：${body.slice(0, 500)}`)
-      }
+      if (!res.ok) throw failure(await readError(res))
+      const stream = await streamBody(res)
 
       let final: ApiResponse | undefined
-      const sources = new Sources()
+      const sources = new Sources(vendor.citedOnly)
+      /** 需要随回复保存的输出项 */
+      const kept: OutputItem[] = []
       /** 进度说明所在的输出项 */
       const commentary = new Set<number>()
       let gotText = false
@@ -239,7 +266,15 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
         newThought = false
       }
 
-      await readSse(res.body, (data) => {
+      const emitProgress = (item: OutputItem): void => {
+        const progress = progressText(item)
+        if (!progress) return
+        newThought = true
+        emitThought(progress)
+        newThought = true
+      }
+
+      await readSse(stream, (data) => {
         if (data === '[DONE]') return
         let e: ApiEvent
         try {
@@ -252,18 +287,14 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
           case 'response.output_item.added':
             if (e.item?.phase === 'commentary') commentary.add(index)
             if (e.item?.phase === 'commentary' || e.item?.type === 'reasoning') newThought = true
+            if (e.item && vendor.liveProgress) emitProgress(e.item)
             break
-          case 'response.output_item.done': {
+          case 'response.output_item.done':
             if (!e.item) break
             sources.collect(e.item)
-            const progress = progressText(e.item)
-            if (progress) {
-              newThought = true
-              emitThought(progress)
-              newThought = true
-            }
+            if (vendor.keep?.(e.item)) kept[index] = e.item
+            if (!vendor.liveProgress) emitProgress(e.item)
             break
-          }
           case 'response.reasoning_summary_part.added':
             newThought = true
             break
@@ -293,7 +324,7 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
             final.output?.forEach((item) => sources.collect(item))
             break
           case 'response.failed':
-            throw new Error(e.response?.error?.message || '生成失败')
+            throw failure(e.response?.error?.message || '生成失败')
           case 'error':
             throw new Error(errorMessage(data) ?? '生成失败')
           default: {
@@ -325,14 +356,22 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
             totalTokens: u.total_tokens
           }
         : undefined
-      emit({ requestId, type: 'done', usage, finishReason: reason ?? final.status, sources: sources.list() })
+      const toolCalls = kept.filter(Boolean)
+      emit({
+        requestId,
+        type: 'done',
+        usage,
+        finishReason: reason ?? final.status,
+        sources: sources.list(),
+        ...(toolCalls.length ? { toolCalls } : {})
+      })
     },
 
     async test(config, model) {
       const res = await net.fetch(`${apiBase(config)}/responses`, {
         method: 'POST',
         headers: headers(config),
-        body: JSON.stringify({ model, input: 'Hi', store: false })
+        body: JSON.stringify({ model, input: 'Hi', store: false, ...vendor.testExtra })
       })
       const j = await readJson<ApiResponse>(res)
       const text = (j.output ?? [])

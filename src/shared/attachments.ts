@@ -1,6 +1,17 @@
-import type { Attachment, AttachmentKind } from './types'
+import type { Attachment, AttachmentKind, Protocol, ProviderConfig } from './types'
 
-type ProviderId = 'gemini' | 'deepseek' | 'claude' | 'gpt' | 'kimi' | 'minimax' | 'glm' | 'qwen' | 'grok'
+/** 文件规则：各厂商的，以及自定义厂商使用 Chat Completions 格式时的 */
+type FileRules = 'gemini' | 'deepseek' | 'claude' | 'gpt' | 'kimi' | 'minimax' | 'glm' | 'qwen' | 'grok' | 'chat'
+
+/** 自定义厂商能发送的文件由协议格式决定 */
+const PROTOCOL_RULES: Record<Protocol, FileRules> = {
+  chat: 'chat',
+  responses: 'gpt',
+  anthropic: 'claude',
+  gemini: 'gemini'
+}
+export const fileRules = (p: Pick<ProviderConfig, 'id' | 'protocol'>): string =>
+  p.protocol ? PROTOCOL_RULES[p.protocol] : p.id
 
 /**
  * 可发送的文件类型（按扩展名）。表中没有的扩展名，内容是 UTF-8 文本时按文本文件发送。
@@ -9,6 +20,7 @@ type ProviderId = 'gemini' | 'deepseek' | 'claude' | 'gpt' | 'kimi' | 'minimax' 
  *  - text / image / pdf：Claude 图片和 PDF 以内嵌数据发送，文本文件的内容直接写在提问中
  *  - text / image / pdf / office：GPT、GLM 图片和文档以内嵌数据发送，文本文件的内容直接写在提问中
  *  - text / image：Kimi、MiniMax、Qwen、Grok 同上，但接口不接受内嵌的文档
+ *  - text / image / pdf：Chat Completions 格式同上
  */
 export const FILE_TYPES: Record<string, { mimeType: string; kind: AttachmentKind }> = {
   png: { mimeType: 'image/png', kind: 'image' },
@@ -51,7 +63,7 @@ export const FILE_LIMITS: Record<AttachmentKind, number> = {
 }
 
 /** 各厂商能接收的图片格式 */
-const IMAGE_TYPES: Record<ProviderId, string[]> = {
+const IMAGE_TYPES: Record<FileRules, string[]> = {
   gemini: ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'],
   deepseek: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
   claude: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
@@ -60,10 +72,11 @@ const IMAGE_TYPES: Record<ProviderId, string[]> = {
   minimax: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
   glm: ['image/png', 'image/jpeg'],
   qwen: ['image/png', 'image/jpeg', 'image/webp', 'image/heic'],
-  grok: ['image/png', 'image/jpeg', 'image/webp']
+  grok: ['image/png', 'image/jpeg', 'image/webp'],
+  chat: ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 }
 
-const KINDS: Record<ProviderId, AttachmentKind[]> = {
+const KINDS: Record<FileRules, AttachmentKind[]> = {
   gemini: ['text', 'image', 'pdf', 'audio', 'video'],
   deepseek: ['text', 'image', 'pdf', 'office'],
   claude: ['text', 'image', 'pdf'],
@@ -72,18 +85,19 @@ const KINDS: Record<ProviderId, AttachmentKind[]> = {
   minimax: ['text', 'image'],
   glm: ['text', 'image', 'pdf', 'office'],
   qwen: ['text', 'image'],
-  grok: ['text', 'image']
+  grok: ['text', 'image'],
+  chat: ['text', 'image', 'pdf']
 }
 
-/** 当前模型厂商能否接收该文件 */
-export function fileSupported(providerId: string, f: Pick<Attachment, 'kind' | 'mimeType'>): boolean {
-  const id = providerId as ProviderId
+/** 能否发送该文件；rules 见 fileRules */
+export function fileSupported(rules: string, f: Pick<Attachment, 'kind' | 'mimeType'>): boolean {
+  const id = rules as FileRules
   if (!KINDS[id]?.includes(f.kind)) return false
   return f.kind !== 'image' || IMAGE_TYPES[id].includes(f.mimeType)
 }
 
 /** 各厂商支持的文件说明（提示用） */
-export const SUPPORTED_TEXT: Record<ProviderId, string> = {
+export const SUPPORTED_TEXT: Record<FileRules, string> = {
   gemini: '文本文件、图片（PNG、JPEG、WebP、HEIC）、PDF、音频、视频',
   deepseek: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint',
   claude: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF',
@@ -92,7 +106,8 @@ export const SUPPORTED_TEXT: Record<ProviderId, string> = {
   minimax: '文本文件、图片（PNG、JPEG、WebP、GIF）',
   glm: '文本文件、图片（PNG、JPEG）、PDF、Word、PowerPoint',
   qwen: '文本文件、图片（PNG、JPEG、WebP、HEIC）',
-  grok: '文本文件、图片（PNG、JPEG、WebP）'
+  grok: '文本文件、图片（PNG、JPEG、WebP）',
+  chat: '文本文件、图片（PNG、JPEG、WebP、GIF）、PDF'
 }
 
 export function fmtSize(bytes: number): string {

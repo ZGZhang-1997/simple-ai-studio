@@ -1,17 +1,16 @@
 import { net } from 'electron'
-import { effectiveThinkingLevel, PROVIDERS, thinkingSpec } from '@shared/providers'
+import { effectiveThinkingLevel, thinkingSpec } from '@shared/providers'
 import type { ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { prepareSegments } from './attachments'
-import { readError, readSse } from './http'
+import { apiBase, apiKey, readError, readSse } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
-function apiBase(config: ProviderConfig): string {
-  return (config.baseUrl.trim() || PROVIDERS.gemini.baseUrl).replace(/\/+$/, '')
-}
+/** 请求路径中已有 /v1beta，地址中也写了的去掉 */
+const geminiBase = (config: ProviderConfig): string => apiBase(config).replace(/\/v1beta$/, '')
 
 function headers(config: ProviderConfig): Record<string, string> {
-  if (!config.apiKey.trim()) throw new Error('尚未配置 Gemini API Key，请在 设置 → 模型api配置 中填写')
-  return { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey.trim() }
+  const key = apiKey(config)
+  return { 'Content-Type': 'application/json', ...(key ? { 'x-goog-api-key': key } : {}) }
 }
 
 function buildBody(
@@ -90,7 +89,7 @@ export const geminiProvider: ChatProvider = {
     const out: { id: string; name: string }[] = []
     let pageToken = ''
     do {
-      const url = `${apiBase(config)}/v1beta/models?pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
+      const url = `${geminiBase(config)}/v1beta/models?pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
       const res = await net.fetch(url, { headers: headers(config) })
       if (!res.ok) throw new Error(await readError(res))
       const j = (await res.json()) as {
@@ -123,7 +122,7 @@ export const geminiProvider: ChatProvider = {
         return { role: 'user', parts }
       })
     )
-    const url = `${apiBase(provider)}/v1beta/models/${encodeURIComponent(params.model)}:streamGenerateContent?alt=sse`
+    const url = `${geminiBase(provider)}/v1beta/models/${encodeURIComponent(params.model)}:streamGenerateContent?alt=sse`
 
     const post = (includeThoughts: boolean): Promise<Response> =>
       net.fetch(url, {
@@ -132,7 +131,7 @@ export const geminiProvider: ChatProvider = {
         body: JSON.stringify(buildBody(params, req.systemInstruction, contents, includeThoughts)),
         signal
       })
-    const thinking = thinkingSpec('gemini', params.model) !== null
+    const thinking = thinkingSpec(params.providerId, params.model) !== null
     let res = await post(thinking)
     if (thinking && res.status === 400) {
       // 表中没有的模型可能不支持思考：不要求思考内容再试一次
@@ -194,7 +193,7 @@ export const geminiProvider: ChatProvider = {
   },
 
   async test(config, model) {
-    const url = `${apiBase(config)}/v1beta/models/${encodeURIComponent(model)}:generateContent`
+    const url = `${geminiBase(config)}/v1beta/models/${encodeURIComponent(model)}:generateContent`
     const res = await net.fetch(url, {
       method: 'POST',
       headers: headers(config),

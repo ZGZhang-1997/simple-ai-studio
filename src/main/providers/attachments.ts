@@ -15,13 +15,9 @@ export const fileText = (data: Buffer): string => {
  * 按文件的顺序（与发送框中从左到右的顺序一致）排列提问内容，提问文字放在最后：
  *  - 每个文件：先是一句「文件「名称」：」，紧接着是文件本身，模型据此对应文件名；
  *  - 当前模型不支持或已丢失的文件：一句说明。
- * 相邻的文字合并为一段。
+ * 相邻的文字合并为一段。rules 为厂商的文件规则，见 fileRules。
  */
-export async function prepareSegments(
-  sessionId: string,
-  providerId: string,
-  item: ChatHistoryItem
-): Promise<Segment[]> {
+export async function prepareSegments(sessionId: string, rules: string, item: ChatHistoryItem): Promise<Segment[]> {
   const out: Segment[] = []
   const addText = (text: string): void => {
     if (!text.trim()) return
@@ -30,7 +26,7 @@ export async function prepareSegments(
     else out.push({ type: 'text', text })
   }
   for (const att of item.files ?? []) {
-    if (!fileSupported(providerId, att)) {
+    if (!fileSupported(rules, att)) {
       addText(`[文件「${att.name}」：当前模型不支持此类文件，未发送]`)
       continue
     }

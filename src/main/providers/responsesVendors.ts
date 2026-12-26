@@ -60,3 +60,6 @@ const grok: ResponsesVendor = {
 }
 
 export const responsesProviders = [gpt, kimi, minimax, glm, qwen, grok].map(responsesProvider)
+
+/** 自定义厂商：有的不提供思考摘要，请求失败时会不要求摘要再试一次 */
+export const customResponsesProvider = responsesProvider({ id: 'responses', tools: () => [], askSummary: () => true })

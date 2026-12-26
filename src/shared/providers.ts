@@ -1,4 +1,4 @@
-import type { ChatParams, ProviderConfig, ThinkingLevel } from './types'
+import type { ChatParams, Protocol, ProviderConfig, ThinkingLevel } from './types'
 
 /** 各模型厂商的固定信息：默认配置和界面文案 */
 export interface ProviderMeta {
@@ -37,7 +37,7 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     ],
     keyUrl: 'https://platform.deepseek.com/api_keys',
     keyPlaceholder: '在 DeepSeek 开放平台获取的 API Key',
-    pathHint: '/chat/completions'
+    pathHint: '/responses'
   },
   claude: {
     id: 'claude',
@@ -135,7 +135,25 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
   }
 }
 
-export const providerMeta = (id: string): ProviderMeta => PROVIDERS[id] ?? PROVIDERS.gemini
+/** 自定义厂商可选的协议格式：名称、请求路径和 API 地址示例 */
+export const PROTOCOLS: Record<Protocol, { name: string; path: string; example: string }> = {
+  chat: { name: 'OpenAI Chat Completions', path: '/chat/completions', example: 'https://example.com/v1' },
+  responses: { name: 'OpenAI Responses', path: '/responses', example: 'https://example.com/v1' },
+  anthropic: { name: 'Anthropic Messages', path: '/v1/messages', example: 'https://example.com' },
+  gemini: { name: 'Gemini', path: '/v1beta/models/…', example: 'https://example.com' }
+}
+
+/** 界面上厂商的排列顺序：自带的按名称的字母顺序，自定义的按创建时间排在最后 */
+export function sortedProviders(providers: Record<string, ProviderConfig>): ProviderConfig[] {
+  const all = Object.values(providers)
+  return [
+    ...all.filter((p) => !p.protocol).sort((a, b) => a.name.localeCompare(b.name, 'en')),
+    ...all.filter((p) => p.protocol).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+  ]
+}
+
+/** 已填写必需的信息，可以使用。自定义厂商的 API Key 可以不填（如在本机运行的模型） */
+export const providerReady = (p: ProviderConfig): boolean => !!(p.protocol ? p.baseUrl : p.apiKey).trim()
 
 export const defaultProvider = (id: string): ProviderConfig => {
   const meta = PROVIDERS[id]
@@ -302,13 +320,14 @@ const THINKING_SPECS: Record<string, (model: string) => ThinkingSpec | null> = {
   grok: grokThinking
 }
 
-/** 返回 null 表示该模型不支持设置思考等级；没有资料的模型给出通用等级，默认等级未知 */
+/** 返回 null 表示该模型不支持设置思考等级；没有资料的模型（包括自定义厂商的）给出通用等级，默认等级未知 */
 export const thinkingSpec = (providerId: string, model: string): ThinkingSpec | null =>
-  THINKING_SPECS[providerId]?.(model) ?? null
+  PROVIDERS[providerId] ? (THINKING_SPECS[providerId]?.(model) ?? null) : spec(null, 'low', 'medium', 'high')
 
 /** 各厂商的思考等级分别保存在哪一项设置中 */
 export type ThinkingKey = KeysOf<ThinkingLevel | null>
 const THINKING_KEYS: Record<string, ThinkingKey> = {
+  gemini: 'thinkingLevel',
   claude: 'claudeEffort',
   gpt: 'gptEffort',
   kimi: 'kimiEffort',
@@ -317,7 +336,7 @@ const THINKING_KEYS: Record<string, ThinkingKey> = {
   qwen: 'qwenEffort',
   grok: 'grokEffort'
 }
-export const thinkingKey = (providerId: string): ThinkingKey => THINKING_KEYS[providerId] ?? 'thinkingLevel'
+export const thinkingKey = (providerId: string): ThinkingKey => THINKING_KEYS[providerId] ?? 'customEffort'
 
 /** 实际需要传给接口的思考等级：选的是默认等级或模型不支持的等级时不传 */
 export function effectiveThinkingLevel(p: ChatParams): ThinkingLevel | null {

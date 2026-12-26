@@ -1,3 +1,4 @@
+import { providerReady, sortedProviders } from '@shared/providers'
 import type { Settings } from '@shared/types'
 import { enabledModels } from '../../store/appStore'
 
@@ -9,7 +10,7 @@ export function parseModelKey(key: string): { providerId: string; model: string 
   return { providerId: key.slice(0, i), model: key.slice(i + 1) }
 }
 
-/** 按厂商分组的模型选项：已填写 API Key 的厂商，以及当前选中模型所属的厂商 */
+/** 按厂商分组的模型选项：可以使用的厂商，以及当前选中模型所属的厂商 */
 export default function ModelOptions({
   settings,
   providerId,
@@ -19,14 +20,16 @@ export default function ModelOptions({
   providerId: string
   model: string
 }): React.JSX.Element {
-  const groups = Object.values(settings.providers)
-    .filter((p) => p.id === providerId || p.apiKey.trim())
+  const groups = sortedProviders(settings.providers)
+    .filter((p) => p.id === providerId || providerReady(p))
     .map((p) => {
       const models = enabledModels(settings, p.id)
       const missing = p.id === providerId && !models.some((m) => m.id === model)
       return { id: p.id, name: p.name, models: missing ? [{ id: model, name: model }, ...models] : models }
     })
-  if (providerId && !settings.providers[providerId]) groups.unshift({ id: providerId, name: providerId, models: [{ id: model, name: model }] })
+  if (providerId && !settings.providers[providerId]) {
+    groups.unshift({ id: providerId, name: '已删除的厂商', models: [{ id: model, name: model }] })
+  }
 
   return (
     <>

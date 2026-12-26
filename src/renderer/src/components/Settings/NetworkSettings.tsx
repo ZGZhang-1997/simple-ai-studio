@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, LoaderCircle, XCircle } from 'lucide-react'
-import { providerMeta } from '@shared/providers'
+import { PROVIDERS, sortedProviders } from '@shared/providers'
 import type { NetworkReport, ProxyMode } from '@shared/types'
 import { updateSettings, useApp } from '../../store/appStore'
 import { showToast } from '../../store/uiStore'
@@ -40,10 +40,10 @@ export default function NetworkSettings(): React.JSX.Element {
     setTesting(true)
     setResult(null)
     try {
-      const targets = Object.values(providers).map((p) => ({
-        name: p.name,
-        url: p.baseUrl.trim() || providerMeta(p.id).baseUrl
-      }))
+      const targets = sortedProviders(providers)
+        .map((p) => ({ name: p.name, url: p.baseUrl.trim() || (PROVIDERS[p.id]?.baseUrl ?? '') }))
+        // 还没有填写地址的自定义厂商
+        .filter((t) => t.url)
       setResult({ proxy, report: await window.api.testNetwork(proxy, targets) })
     } catch (e) {
       showToast(`测试失败：${(e as Error).message}`)

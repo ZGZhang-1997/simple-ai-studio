@@ -1,41 +1,78 @@
 import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, Plus, RefreshCw, X, XCircle } from 'lucide-react'
-import { providerMeta } from '@shared/providers'
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, Pencil, Plus, RefreshCw, X, XCircle } from 'lucide-react'
+import { defaultProvider, PROTOCOLS, providerReady, PROVIDERS, sortedProviders } from '@shared/providers'
 import type { ProviderConfig } from '@shared/types'
-import { enabledModels, errText, updateSettings, useApp } from '../../store/appStore'
-import { showToast, useUi } from '../../store/uiStore'
+import { deleteProvider, enabledModels, errText, newId, updateSettings, useApp } from '../../store/appStore'
+import { confirmDialog, showToast, useUi } from '../../store/uiStore'
+import CustomProviderDialog, { type CustomProvider } from './CustomProviderDialog'
 import ModelPicker from './ModelPicker'
+import ProviderPicker from './ProviderPicker'
 
 export default function ProviderSettings(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const selected = useUi((s) => s.settingsProvider) ?? settings.lastParams.providerId
-  const pid = settings.providers[selected] ? selected : Object.keys(settings.providers)[0]
+  const providers = sortedProviders(settings.providers)
+  const current = settings.providers[selected] ?? providers[0]
+  /** 正在新建，或编辑当前的自定义厂商 */
+  const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
+
+  const select = (id: string): void => useUi.setState({ settingsProvider: id })
+
+  const save = (value: CustomProvider): void => {
+    setEditing(null)
+    const config: ProviderConfig =
+      editing === 'edit' ? current : { ...defaultProvider(`custom-${newId()}`), createdAt: Date.now() }
+    updateSettings((s) => ({ ...s, providers: { ...s.providers, [config.id]: { ...config, ...value } } }))
+    select(config.id)
+  }
+
+  const remove = async (p: ProviderConfig): Promise<void> => {
+    const ok = await confirmDialog(
+      `删除「${p.name}」？`,
+      '它的 API Key、API 地址和模型列表将一并删除，无法恢复。用过它的会话仍会保留，继续对话前需要重新选择模型。',
+      { okText: '删除', danger: true }
+    )
+    if (ok) deleteProvider(p.id)
+  }
 
   return (
     <div className="form">
-      <select
-        className="select provider-select"
-        aria-label="模型厂商"
-        value={pid}
-        onChange={(e) => useUi.setState({ settingsProvider: e.target.value })}
-      >
-        {Object.values(settings.providers).map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <div className="provider-row">
+        <ProviderPicker providers={providers} value={current.id} onSelect={select} onDelete={(p) => void remove(p)} />
+        <button className="icon-btn" title="自定义api接入" onClick={() => setEditing('new')}>
+          <Plus size="1.15em" />
+        </button>
+      </div>
 
-      <ProviderForm key={pid} pid={pid} />
+      <ProviderForm key={current.id} pid={current.id} onEdit={() => setEditing('edit')} />
+
+      {editing && (
+        <CustomProviderDialog
+          initial={editing === 'edit' ? { name: current.name, protocol: current.protocol ?? 'chat' } : undefined}
+          taken={providers.filter((p) => editing === 'new' || p !== current).map((p) => p.name)}
+          onClose={() => setEditing(null)}
+          onSubmit={save}
+        />
+      )}
     </div>
   )
 }
 
-/** 单个厂商的配置 */
-function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
+/** 完整的请求地址，填写自定义厂商的 API 地址时对照 */
+function requestUrl(p: ProviderConfig): string {
+  if (!p.protocol) return ''
+  const { path, example } = PROTOCOLS[p.protocol]
+  const base = (p.baseUrl.trim() || example).replace(/\/+$/, '')
+  // 路径中已有版本号，地址中也写了的会去掉
+  return (path.startsWith('/v1') ? base.replace(p.protocol === 'gemini' ? /\/v1beta$/ : /\/v1$/, '') : base) + path
+}
+
+/** 单个厂商的配置；onEdit：编辑自定义厂商的名称和协议格式 */
+function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const provider = settings.providers[pid]
-  const meta = providerMeta(pid)
+  /** 自定义厂商没有 */
+  const meta = PROVIDERS[pid]
   const [showKey, setShowKey] = useState(false)
   const [fetching, setFetching] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -47,7 +84,10 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
     updateSettings((s) => ({ ...s, providers: { ...s.providers, [pid]: { ...s.providers[pid], ...patch } } }))
 
   const enabled = enabledModels(settings, pid)
-  const [testModel, setTestModel] = useState(enabled[0]?.id ?? meta.models[0].id)
+  const [chosenModel, setTestModel] = useState(enabled[0]?.id ?? meta?.models[0].id ?? '')
+  const testModel = chosenModel || (enabled[0]?.id ?? '')
+  const testModels =
+    !testModel || enabled.some((m) => m.id === testModel) ? enabled : [{ id: testModel, name: testModel }, ...enabled]
 
   const fetchModels = async (): Promise<void> => {
     setFetching(true)
@@ -94,14 +134,26 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
   return (
     <>
       <div className="card">
-        <div className="card-title">{provider.name}</div>
+        {provider.protocol ? (
+          <div className="card-title-row">
+            <div className="card-title">
+              {provider.name}
+              <span className="provider-protocol">{PROTOCOLS[provider.protocol].name}</span>
+            </div>
+            <button className="btn" onClick={onEdit}>
+              <Pencil size="0.9em" /> 编辑
+            </button>
+          </div>
+        ) : (
+          <div className="card-title">{provider.name}</div>
+        )}
         <div className="field">
           <label>API Key</label>
           <div className="input-group">
             <input
               className="input"
               type={showKey ? 'text' : 'password'}
-              placeholder={meta.keyPlaceholder}
+              placeholder={meta?.keyPlaceholder ?? '不需要 API Key 的服务可以不填'}
               value={provider.apiKey}
               onChange={(e) => update({ apiKey: e.target.value })}
               spellCheck={false}
@@ -111,10 +163,15 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
             </button>
           </div>
           <div className="field-hint">
-            API Key 使用系统加密保存在本机。获取地址：
-            <a href="#" onClick={(e) => { e.preventDefault(); void window.api.openExternal(meta.keyUrl) }}>
-              {meta.keyUrl.replace('https://', '')}
-            </a>
+            API Key 使用系统加密保存在本机。
+            {meta && (
+              <>
+                获取地址：
+                <a href="#" onClick={(e) => { e.preventDefault(); void window.api.openExternal(meta.keyUrl) }}>
+                  {meta.keyUrl.replace('https://', '')}
+                </a>
+              </>
+            )}
           </div>
         </div>
         <div className="field">
@@ -122,28 +179,35 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
           <div className="input-group">
             <input
               className="input"
-              placeholder={meta.baseUrl}
+              placeholder={meta?.baseUrl ?? (provider.protocol && `如 ${PROTOCOLS[provider.protocol].example}`)}
               value={provider.baseUrl}
               onChange={(e) => update({ baseUrl: e.target.value })}
               spellCheck={false}
             />
-            <button className="btn" onClick={() => update({ baseUrl: meta.baseUrl })}>
-              重置
-            </button>
+            {meta && (
+              <button className="btn" onClick={() => update({ baseUrl: meta.baseUrl })}>
+                重置
+              </button>
+            )}
           </div>
-          <div className="field-hint">使用中转/反向代理服务时修改此地址，请求路径为 {meta.pathHint}</div>
+          <div className="field-hint">
+            {meta
+              ? `使用中转/反向代理服务时修改此地址，请求路径为 ${meta.pathHint}`
+              : `完整的请求地址${provider.baseUrl.trim() ? '' : '示例'}：${requestUrl(provider)}`}
+          </div>
         </div>
         <div className="field">
           <label>测试连接</label>
           <div className="input-group">
             <select className="select" value={testModel} onChange={(e) => setTestModel(e.target.value)}>
-              {(enabled.some((m) => m.id === testModel) ? enabled : [{ id: testModel, name: testModel }, ...enabled]).map((m) => (
+              {!testModels.length && <option value="">请先在下方添加模型</option>}
+              {testModels.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
                 </option>
               ))}
             </select>
-            <button className="btn" onClick={test} disabled={testing}>
+            <button className="btn" onClick={test} disabled={testing || !testModel}>
               {testing ? <LoaderCircle className="spin" size="1em" /> : null} 测试
             </button>
           </div>
@@ -159,7 +223,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
       <div className="card">
         <div className="card-title-row">
           <div className="card-title">模型列表</div>
-          <button className="btn" onClick={fetchModels} disabled={fetching || !provider.apiKey.trim()}>
+          <button className="btn" onClick={fetchModels} disabled={fetching || !providerReady(provider)}>
             {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 更新模型列表
           </button>
         </div>
@@ -203,7 +267,7 @@ function ProviderForm({ pid }: { pid: string }): React.JSX.Element {
         <div className="input-group">
           <input
             className="input"
-            placeholder={`手动添加模型 ID，如 ${meta.models[1].id}`}
+            placeholder={meta ? `手动添加模型 ID，如 ${meta.models[1].id}` : '手动添加模型 ID'}
             value={newModel}
             onChange={(e) => setNewModel(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addModel()}

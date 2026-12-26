@@ -1,8 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { net } from 'electron'
-import { claudeVersion, effectiveThinkingLevel, PROVIDERS } from '@shared/providers'
+import { claudeVersion, effectiveThinkingLevel } from '@shared/providers'
 import type { ChatHistoryItem, ChatParams, ChatRequest, ProviderConfig, Usage } from '@shared/types'
 import { fileText, prepareSegments } from './attachments'
+import { apiBase, apiKey } from './http'
 import type { ChatProvider, EmitFn } from './types'
 
 /** 联网工具较多时服务端会中途暂停（pause_turn），最多续接的次数 */
@@ -10,13 +11,16 @@ const MAX_CONTINUES = 10
 
 /** 官方 SDK；请求经 Electron 发出，使用程序的代理设置 */
 function createClient(config: ProviderConfig): Anthropic {
-  if (!config.apiKey.trim()) throw new Error('尚未配置 Claude API Key，请在 设置 → 模型api配置 中填写')
+  const key = apiKey(config)
   return new Anthropic({
-    apiKey: config.apiKey.trim(),
+    // 自定义厂商可以没有 Key；为空时 SDK 会去找本机的其他凭据，所以给出占位的内容，再去掉请求头
+    apiKey: key || 'none',
     // 不读取环境变量中的其他凭据
     authToken: null,
+    // SDK 用 Authorization 传 Key，而其他厂商的服务有的只认 x-api-key：两种都带上
+    ...(config.protocol ? { defaultHeaders: key ? { 'x-api-key': key } : { Authorization: null } } : {}),
     // SDK 自己加上 /v1/messages
-    baseURL: (config.baseUrl.trim() || PROVIDERS.claude.baseUrl).replace(/\/+$/, '').replace(/\/v1$/, ''),
+    baseURL: apiBase(config).replace(/\/v1$/, ''),
     fetch: (url, init) => net.fetch(url as string, init as RequestInit)
   })
 }
@@ -174,7 +178,7 @@ async function streamReply(req: ChatRequest, emit: EmitFn, signal: AbortSignal):
     if (finishReason === 'refusal') {
       const reason = message.stop_details?.explanation
       throw new Error(
-        `Claude 的安全策略拒绝了这次请求${reason ? `：${reason}` : ''}。可以修改提问，或换用其他模型重新生成。`
+        `${req.provider.name} 的安全策略拒绝了这次请求${reason ? `：${reason}` : ''}。可以修改提问，或换用其他模型重新生成。`
       )
     }
     if (finishReason !== 'pause_turn') break

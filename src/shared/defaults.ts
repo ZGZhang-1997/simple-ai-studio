@@ -42,7 +42,8 @@ export const defaultParams = (): ChatParams => ({
   qwenFetch: false,
   grokEffort: null,
   grokSearch: false,
-  grokXSearch: false
+  grokXSearch: false,
+  customEffort: null
 })
 
 /** 新会话参照的最近发送过文字的会话数 */
@@ -53,13 +54,15 @@ export const RECENT_PARAMS_KEEP = 20
 /**
  * 新会话的初始参数：最近 RECENT_SESSIONS 个发送过文字的会话（exists 判断会话是否还在）中
  * 用得最多的一套模型和设置，一样多时取最近用过的；还没有记录时沿用上一次关闭的会话页面。
- * 指定了默认提示词时用默认提示词。
+ * 使用的厂商已被删除的不算。指定了默认提示词时用默认提示词。
  */
 export function newSessionParams(s: Settings, exists: (id: string) => boolean = () => true): ChatParams {
-  let base = s.lastParams
+  const usable = (p: ChatParams): boolean => !!s.providers[p.providerId]
+  const { providerId, model } = defaultParams()
+  let base = usable(s.lastParams) ? s.lastParams : { ...s.lastParams, providerId, model }
   const counts = new Map<string, { n: number; params: ChatParams }>()
   // 从最近的开始数，Map 按首次出现排序，所以数量相同时先出现（最近用过）的胜出
-  for (const r of s.recentParams.filter((r) => exists(r.sessionId)).slice(0, RECENT_SESSIONS)) {
+  for (const r of s.recentParams.filter((r) => exists(r.sessionId) && usable(r.params)).slice(0, RECENT_SESSIONS)) {
     const params = normalizeParams(r.params)
     const key = JSON.stringify(params)
     const c = counts.get(key)

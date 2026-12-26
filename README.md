@@ -1,6 +1,6 @@
 # Simple AI Studio
 
-简洁、轻量的大模型聊天桌面程序（Electron + React + TypeScript），有 Windows 和 macOS 版。目前支持 Gemini、DeepSeek、Claude、GPT、Kimi、MiniMax、GLM、Qwen 和 Grok。
+简洁、轻量的大模型聊天桌面程序（Electron + React + TypeScript），有 Windows 和 macOS 版。目前支持 Claude、DeepSeek、Gemini、GLM、GPT、Grok、Kimi、MiniMax 和 Qwen，也可以自定义接入其他使用相同协议格式的服务。
 
 ## 功能
 
@@ -31,10 +31,11 @@
     - Claude：文本文件、图片（PNG、JPEG、WebP、GIF）、PDF，以内嵌数据发送（文本文件以文字发送）；
     - GPT：文本文件、图片（PNG、JPEG、WebP、GIF）、PDF、Word、PowerPoint，以内嵌数据发送（文本文件以文字发送）；
     - GLM：文本文件、图片（PNG、JPEG）、PDF、Word、PowerPoint，发送方式同 GPT；其中图片和文档只有 GLM-5.4、GLM-5.3-Flash 系列等支持视觉理解的模型能接收；
-    - Kimi：文本文件、图片（PNG、JPEG、WebP、GIF、HEIC）；MiniMax：文本文件、图片（PNG、JPEG、WebP、GIF）；Qwen：文本文件、图片（PNG、JPEG、WebP、HEIC）；Grok：文本文件、图片（PNG、JPEG、WebP）。发送方式同 GPT；这四家的接口不接受内嵌的 PDF 和 Office 文档。
+    - Kimi：文本文件、图片（PNG、JPEG、WebP、GIF、HEIC）；MiniMax：文本文件、图片（PNG、JPEG、WebP、GIF）；Qwen：文本文件、图片（PNG、JPEG、WebP、HEIC）；Grok：文本文件、图片（PNG、JPEG、WebP）。发送方式同 GPT；这四家的接口不接受内嵌的 PDF 和 Office 文档；
+    - 自定义接入的厂商由协议格式决定：OpenAI Chat Completions 为文本文件、图片（PNG、JPEG、WebP、GIF）、PDF，OpenAI Responses 同 GPT，Anthropic Messages 同 Claude，Gemini 同 Gemini。对方的服务不一定都支持。
     各文件按从左到右的顺序发给模型，每个文件前附上一句「文件「名称」：」，提问文字在最后。当前模型不支持的文件以红框标出，并阻止发送。文件在发送时复制到数据目录的 files 文件夹，提问中显示文件名，点击用系统默认程序打开；删除这一轮或彻底删除会话时一起删除。之后各轮把这些文件随上下文再次发给模型；换用不支持的模型后，以文字说明代替。
   - 文件过期：继续一个对话时，若之前发送的文件在服务器上已过期（目前只有 DeepSeek 上传的文件会过期），先提示是否重传；取消则不发送。重传时检查原文件：已被修改，选择重传「原始版本」（发送时保存的副本）还是「修改后的版本」（同时替换保存的副本）；已被删除，提示后重传原始版本；原文件和保存的副本都没有了，可选择不带这个文件继续。重新生成回复时同样检查。
-  - 有思考过程的模型（Gemini 思考模型、DeepSeek、Claude 4.6 及以后，以及 GPT、Kimi、MiniMax、GLM、Qwen、Grok 的思考模型）会显示思考内容，默认收起，点「思考过程」展开。Claude、GPT 和 Grok 的接口只提供思考内容的摘要（Grok 只有 4.7 提供）；除 Gemini 和 DeepSeek 外，联网搜索、读取网页的进度也显示在这里。
+  - 有思考过程的模型（Gemini 思考模型、DeepSeek、Claude 4.6 及以后，以及 GPT、Kimi、MiniMax、GLM、Qwen、Grok 的思考模型）会显示思考内容，默认收起，点「思考过程」展开。Claude、GPT 和 Grok 的接口只提供思考内容的摘要（Grok 只有 4.7 提供）；除 Gemini 外，联网搜索、读取网页的进度也显示在这里。
   - 生成过程中停在底部时自动跟随新内容；按住滚动条拖到底端，松开后回到最底部并继续跟随。
   - 发送框浮在对话区下方，滚动条贯通到窗口底部；内容滚到底时最后一段停在发送框上方。
   - 自动生成会话名（用大模型）：把该会话中所有提问（不含回复和文件，节约 token）发给 设置 → 会话 中指定的模型（默认与该会话使用的模型相同，不带联网搜索等工具）和系统提示词。生成期间按钮显示转动的图标、不能再点；返回后弹出「是否采用该会话名：…」（提示框不带标题），选「是」即改名；失败或 60 秒未返回也弹出提示「自动生成会话名失败：…」。提示框关闭后按钮恢复。多个会话同时生成时提示框依次弹出。
@@ -49,15 +50,16 @@
   - Asymptote：需要本机安装 Asymptote（及 LaTeX、dvisvgm），未安装时提示；
   - TikZ / PGFPlots 使用内置的 TeX 引擎（node-tikzjax），只支持其自带的宏包（tikz、pgfplots、amsmath、amssymb、circuitikz、tikz-cd、chemfig 等），不支持中文；
   - Vega-Lite 引用的在线数据经程序的代理设置获取，相对路径（如 `data/cars.json`）按 vega-datasets 解析。
-- **模型设置**：模型、系统提示词和以下设置，每个会话单独保存。新会话采用最近 5 个发送过文字的会话中用得最多的一套设置（以发送时的设置为准；只改设置、展开收起等不算），一样多时取最近用过的；还没有发送过时沿用上一次关闭的会话页面。设置中指定了默认提示词时用默认提示词。模型下拉框按厂商分组，列出已填写 API Key 的厂商的模型。其余参数一律不传，使用模型默认值。
+- **模型设置**：模型、系统提示词和以下设置，每个会话单独保存。新会话采用最近 5 个发送过文字的会话中用得最多的一套设置（以发送时的设置为准；只改设置、展开收起等不算），一样多时取最近用过的；还没有发送过时沿用上一次关闭的会话页面。设置中指定了默认提示词时用默认提示词。模型下拉框按厂商分组，列出已填写 API Key 的厂商（自定义接入的为已填写 API 地址的）的模型，厂商的顺序与设置中相同。其余参数一律不传，使用模型默认值。
   - Gemini：代码执行、Google 搜索、URL 上下文的开关；思考等级单独一个下拉框（模型默认的等级标有「（默认）」，不支持设置的模型不显示）；
   - DeepSeek：联网搜索、读链接的开关（官方文档只说明 `deepseek-flash` 支持）；
   - Claude：联网搜索、读链接的开关；思考等级下拉框（与 Gemini 的相同，分别记录）；
   - GPT、Kimi、MiniMax、GLM：联网搜索的开关；思考等级下拉框（同上）；
   - Qwen：联网搜索、读链接的开关（读链接须与联网搜索一起使用，只开读链接时程序自动带上联网搜索；关闭思考时不能读链接）；思考等级下拉框（同上，Qwen3.5～3.7 只能选择是否关闭思考）；
-  - Grok：联网搜索、X 搜索（搜索 X 上的帖子和用户）的开关；思考等级下拉框（同上）。
+  - Grok：联网搜索、X 搜索（搜索 X 上的帖子和用户）的开关；思考等级下拉框（同上）；
+  - 自定义接入的厂商：思考等级下拉框，只有默认（不传）、Low、Medium、High，所有自定义的厂商共用这一项；没有联网搜索等开关。
 - **悬停提示**：按钮等的悬停提示由程序自己显示，使用界面的中文字体（系统提示在非中文 Windows 上可能用日文字体显示汉字，字形不对）。
-- **设置**（左下角）：模型api配置（顶部用下拉框选择厂商，分别配置 API Key、API 地址、测试连接、模型列表；选好的模型列在「厂商提供模型」下拉菜单上面，点 × 不再使用；厂商提供的模型在下拉菜单中勾选，可多选、可筛选，点「更新模型列表」后菜单自动展开；也可以手动添加模型 ID）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、会话（系统提示词管理，超过 12 个时列表内滚动；生成会话名的模型和提示词；图表渲染）、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份、从他处导入会话、回收站保存时间）、关于（版本、检查更新）。
+- **设置**（左下角）：模型api配置（顶部用下拉框选择厂商，按名称的字母顺序排列，自定义接入的按创建时间排在最后；分别配置 API Key、API 地址、测试连接、模型列表；选好的模型列在「厂商提供模型」下拉菜单上面，点 × 不再使用；厂商提供的模型在下拉菜单中勾选，可多选、可筛选，点「更新模型列表」后菜单自动展开；也可以手动添加模型 ID）、网络环境（代理；测试出口 IP 和地区、能否连接各厂商）、会话（系统提示词管理，超过 12 个时列表内滚动；生成会话名的模型和提示词；图表渲染）、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份、从他处导入会话、回收站保存时间）、关于（版本、检查更新）。
 - **程序内更新**（设置 → 关于）：启动时和点「检查更新」时请求一次 GitHub 的最新 Release，与当前版本比较：已是最新时提示「当前版本已是最新」；有新版本时显示「有新版本 x.y.z」和「下载」按钮，并在左下角「设置」（收起侧边栏时在设置图标上）和设置中的「关于」上显示小红点，打开过「关于」后不再显示（记下看过的版本，重启后也不再显示；之后又有更新的版本时再次显示）。点「下载」在后台下载本系统的压缩包（走「网络环境」中的代理设置），显示进度条；下载中断（断网、关闭程序）时保留已下载的部分，再次下载同一版本时显示「继续下载」和已下载的大小，用 HTTP Range 从中断处继续（服务器不支持续传、期间又发布了新版本时从头下载）。下载完成后按 GitHub 提供的 SHA-256 校验并解压，弹出「下载已完成，是否重启程序以更新？」：选「是」则关闭程序（先保存数据），由脚本把新版本覆盖到程序所在位置后重新打开；选「否」可稍后在「关于」中点「重启并更新」。替换失败时下次启动会提示，并给出已下载的新版本的位置以便手动替换。开发模式、macOS 上未放到「应用程序」文件夹（系统在只读的临时位置运行）或程序所在位置不可写时，改为「前往下载页」。实现在 `src/main/updater.ts`；测试时可用环境变量 `SAS_UPDATE_URL`（仅限 `http://127.0.0.1`）指向模拟的接口。
 - **从他处导入会话**：在 设置 → 数据 → 从他处导入会话 中选择来源，导入的会话放在「未分类」中，回答下方显示来源的名称，之后可以继续对话。导入完成后弹窗提示结果：全部成功为「N个会话成功导入。」，全部失败为「N个会话未能成功导入。」，部分成功为「N个会话成功导入，M个会话未能成功导入。」（选择的 zip 文件本身无法读取或不是 DeepSeek 导出的文件时，另有说明）。
   - **Google AI Studio**：在 Google AI Studio 中打开会话，用「Copy as markdown」复制整段会话，粘贴后点「导入」。会话名取开头的「# 标题」，「## You」之后为提问、「## AI Studio」之后为回答（回答中的分隔线、小标题和代码块中的内容不影响分段）。复制的内容中没有思考过程、所用模型和联网搜索的来源，这些不会导入。
@@ -106,6 +108,19 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
 
 源文件为 `build/icon.svg`，打包使用由它导出的 `build/icon.png`（512×512）。修改 SVG 后需重新导出 PNG。
 
+## 自定义api接入
+
+在 设置 → 模型api配置 中点厂商下拉框右边的「+」，填写名称、选择协议格式，确定后出现在下拉框中，再填写 API Key、API 地址并选择模型。API Key 可以不填（如在本机运行的模型）。名称和协议格式之后可以点「编辑」修改；在下拉框中点名称后面的删除图标删除，用过它的会话仍会保留，继续对话前需要重新选择模型。
+
+| 协议格式 | API 地址 | 请求地址 |
+| --- | --- | --- |
+| OpenAI Chat Completions | 一般以 `/v1` 结尾，如 `https://example.com/v1` | API 地址 + `/chat/completions` |
+| OpenAI Responses | 同上 | API 地址 + `/responses` |
+| Anthropic Messages | 不含 `/v1`，如 `https://example.com` | API 地址 + `/v1/messages` |
+| Gemini | 不含 `/v1beta` | API 地址 + `/v1beta/models/…` |
+
+填写 API 地址时，下方会显示完整的请求地址，可与对方的文档对照。
+
 ## 添加新的模型厂商
 
 1. 在 `src/main/providers/` 下新建实现 `ChatProvider` 接口（`listModels` / `streamChat` / `test`）的文件；
@@ -116,7 +131,9 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
 
 厂商提供兼容 OpenAI Responses API 的接口时，前两步只需在 `src/main/providers/responsesVendors.ts` 中写明它的不同之处（可用的工具、模型列表的筛选等）。
 
-Claude 用官方 SDK（`@anthropic-ai/sdk`）调用 Messages API；GPT、Kimi、MiniMax、GLM、Qwen、Grok 直接请求各自的 Responses API（`src/main/providers/responses.ts`；`store: false`，不在厂商的服务器上保存对话）。都经 Electron 的 `net.fetch` 发出，使用程序的代理设置。
+Claude 用官方 SDK（`@anthropic-ai/sdk`）调用 Messages API；DeepSeek、GPT、Kimi、MiniMax、GLM、Qwen、Grok 直接请求各自的 Responses API（`src/main/providers/responses.ts`；`store: false`，不在厂商的服务器上保存对话），其中 DeepSeek 的文件上传和联网记录的回传在 `src/main/providers/deepseek.ts` 中。自定义接入的厂商按协议格式使用同样的代码，Chat Completions 格式在 `src/main/providers/chat.ts` 中。都经 Electron 的 `net.fetch` 发出，使用程序的代理设置。
+
+给 DeepSeek 填写中转地址时，对方也须支持 Responses API（`/responses`）；只支持 Chat Completions 的，请用自定义api接入。
 
 Qwen 的默认地址为阿里云百炼华北2（北京）地域，各地域的 API Key 不通用；使用其他地域时在设置中修改 API 地址。更新模型列表时，Kimi 只列出 Responses API 支持的 K3 及以后的模型，Qwen 只列出千问的对话模型，其他模型可手动添加。
 

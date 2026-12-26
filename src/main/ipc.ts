@@ -19,7 +19,7 @@ import type {
 import { testNetwork } from './network'
 import { checkUpdate, downloadUpdate, installUpdate } from './updater'
 import { createPreview, renderDiagram } from './render'
-import { getProvider } from './providers'
+import { getProvider, streamChat } from './providers'
 import { expiredDeepSeekFiles } from './providers/deepseek'
 import * as files from './files'
 import * as storage from './storage'
@@ -99,7 +99,7 @@ export function registerIpc(): void {
     }
     void (async () => {
       try {
-        await getProvider(req.params.providerId).streamChat(req, emit, controller.signal)
+        await streamChat(req, emit, controller.signal)
       } catch (err) {
         if (controller.signal.aborted) emit({ requestId: req.requestId, type: 'done', aborted: true })
         else emit({ requestId: req.requestId, type: 'error', message: friendlyError(err) })
@@ -114,14 +114,14 @@ export function registerIpc(): void {
 
   ipcMain.handle('provider:listModels', async (_e, p: ProviderConfig) => {
     try {
-      return await getProvider(p.id).listModels(p)
+      return await getProvider(p).listModels(p)
     } catch (err) {
       throw new Error(friendlyError(err))
     }
   })
   ipcMain.handle('provider:test', async (_e, p: ProviderConfig, model: string) => {
     try {
-      return await getProvider(p.id).test(p, model)
+      return await getProvider(p).test(p, model)
     } catch (err) {
       throw new Error(friendlyError(err))
     }

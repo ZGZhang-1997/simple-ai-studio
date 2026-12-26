@@ -3,21 +3,10 @@ import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { fileSupported } from '@shared/attachments'
-import { PROVIDERS } from '@shared/providers'
-import type { Attachment, ChatHistoryItem, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
+import type { Attachment, ChatRequest, ProviderConfig } from '@shared/types'
 import { sessionFilesDir } from '../files'
-import { prepareSegments } from './attachments'
-import { readError, readSse } from './http'
-import type { ChatProvider, EmitFn } from './types'
-
-function apiBase(config: ProviderConfig): string {
-  return (config.baseUrl.trim() || PROVIDERS.deepseek.baseUrl).replace(/\/+$/, '')
-}
-
-function headers(config: ProviderConfig): Record<string, string> {
-  if (!config.apiKey.trim()) throw new Error('尚未配置 DeepSeek API Key，请在 设置 → 模型api配置 中填写')
-  return { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey.trim()}` }
-}
+import { apiBase, bearer, readError } from './http'
+import { responsesProvider, type OutputItem } from './responses'
 
 /** 上传到 DeepSeek 的文件保留 30 天（接口允许 1 小时到 30 天；不设置则永久保存在其服务器上） */
 const FILE_TTL_SECONDS = 30 * 24 * 3600
@@ -72,7 +61,7 @@ async function isExpired(provider: ProviderConfig, entry: CacheEntry): Promise<b
   if (Date.now() - (verified.get(entry.id) ?? 0) < VERIFY_TTL_MS) return false
   try {
     const res = await net.fetch(`${apiBase(provider)}/files/${encodeURIComponent(entry.id)}`, {
-      headers: { Authorization: headers(provider).Authorization },
+      headers: bearer(provider),
       signal: AbortSignal.timeout(8000)
     })
     // 已删除或已过期的文件返回 400「file_id does not exist ...」
@@ -125,7 +114,7 @@ async function uploadFile(req: ChatRequest, att: Attachment, data: Buffer, signa
   form.append('file', new Blob([new Uint8Array(data)], { type: att.mimeType }), att.name)
   const res = await net.fetch(`${apiBase(provider)}/files`, {
     method: 'POST',
-    headers: { Authorization: headers(provider).Authorization },
+    headers: bearer(provider),
     body: form,
     signal
   })
@@ -139,7 +128,7 @@ async function uploadFile(req: ChatRequest, att: Attachment, data: Buffer, signa
     void net
       .fetch(`${apiBase(provider)}/files/${encodeURIComponent(old.id)}`, {
         method: 'DELETE',
-        headers: { Authorization: headers(provider).Authorization }
+        headers: bearer(provider)
       })
       .catch(() => undefined)
   }
@@ -151,186 +140,48 @@ async function uploadFile(req: ChatRequest, att: Attachment, data: Buffer, signa
   return j.id
 }
 
-/** 提问的内容：有文件时为分段的数组，否则为文字 */
-async function userContent(req: ChatRequest, h: ChatHistoryItem, signal: AbortSignal): Promise<unknown> {
-  if (!h.files?.length) return h.text
-  const segments = await prepareSegments(req.sessionId, 'deepseek', h)
-  // 文件都不支持或已丢失时只有文字
-  if (segments.every((s) => s.type === 'text')) return segments.map((s) => s.text).join('\n\n')
-  const parts: unknown[] = []
-  for (const s of segments) {
-    if (s.type === 'text') parts.push({ type: 'text', text: s.text })
-    else if (s.att.kind === 'image') {
-      parts.push({ type: 'image_url', image_url: { url: `data:${s.att.mimeType};base64,${s.data.toString('base64')}` } })
-    } else {
-      parts.push({ type: 'file', file_id: await uploadFile(req, s.att, s.data, signal) })
-    }
-  }
-  return parts
+/** 联网工具的调用记录，1.20.0 及更早的版本以 Chat Completions 格式保存：每步一项，其中有若干次调用 */
+interface OldStep {
+  calls: { type?: string; index?: number; action?: { type?: string; url?: string }; sources?: unknown }[]
 }
 
-async function buildBody(req: ChatRequest, signal: AbortSignal): Promise<Record<string, unknown>> {
-  const { params } = req
-  // 多轮对话不需要回传 reasoning_content，但需原样回传 server_tool_calls 才能保留读过的网页
-  const messages: Record<string, unknown>[] = []
-  for (const h of req.history) {
-    messages.push(
-      h.role === 'model'
-        ? { role: 'assistant', content: h.text, ...(h.toolCalls ? { server_tool_calls: h.toolCalls } : {}) }
-        : { role: 'user', content: await userContent(req, h, signal) }
-    )
-  }
-  if (req.systemInstruction?.trim()) messages.unshift({ role: 'system', content: req.systemInstruction })
-
-  const body: Record<string, unknown> = {
-    model: params.model,
-    messages,
-    stream: true,
-    stream_options: { include_usage: true }
-  }
-  // 由 DeepSeek 服务端执行，一次请求内完成
-  const tools: { type: string }[] = []
-  if (params.webSearch) tools.push({ type: 'deepseek_web_search' })
-  if (params.readUrl) tools.push({ type: 'deepseek_read_url' })
-  if (tools.length) body.tools = tools
-  return body
+function replayCalls(saved: unknown): unknown[] {
+  if (!Array.isArray(saved)) return []
+  return (saved as (OutputItem | OldStep)[]).flatMap((item): unknown[] => {
+    if (!('calls' in item)) return [item]
+    return item.calls.map(({ index: _index, sources, action, ...call }) => ({
+      ...call,
+      type: 'web_search_call',
+      action: {
+        ...action,
+        // 读链接在两种格式中的名称不同
+        ...(action?.type === 'read_link' ? { type: 'open_page' } : {}),
+        ...(sources ? { sources } : {})
+      }
+    }))
+  })
 }
 
-interface ToolAction {
-  queries?: string[]
-  url?: string
+/** 对话中引用的文件在服务器上已不存在：发送前的检查之后才失效的 */
+function explainMissingFile(message: string): string | undefined {
+  const missing = /file_ids? do(?:es)? not exist/i.test(message) ? (message.match(/file-[\w-]+/g) ?? []) : []
+  if (!missing.length) return undefined
+  // 记下这些文件，重新生成时按过期处理并提示重传
+  for (const id of missing) gone.add(id)
+  return '对话中的文件在 DeepSeek 服务器上已不存在（已过期或被删除）。点「重新生成」可按提示重传。'
 }
 
-interface DeepSeekChunk {
-  choices?: {
-    delta?: {
-      content?: string | null
-      reasoning_content?: string | null
-      /** 以下两项只在最后一个片段中出现 */
-      server_tool_calls?: unknown[] | null
-      annotations?: { url_citation?: { url?: string; title?: string } }[] | null
-    }
-    server_tool_event?: { type?: string; call?: { action?: ToolAction } } | null
-    message?: { content?: string | null }
-    finish_reason?: string | null
-  }[]
-  usage?: {
-    prompt_tokens?: number
-    completion_tokens?: number
-    total_tokens?: number
-    completion_tokens_details?: { reasoning_tokens?: number }
-  } | null
-  error?: { message?: string }
-}
-
-/** 这些结束原因表示回复不完整，按错误提示；length（达到长度上限）视为正常结束 */
-const ABNORMAL_FINISH: Record<string, string> = {
-  content_filter: '内容被安全策略拦截',
-  insufficient_system_resource: 'DeepSeek 系统资源不足，生成中断',
-  aborted: '生成被服务端中止'
-}
-
-/** 搜索和读网页的进度，显示在思考过程中 */
-function actionText(a: ToolAction | undefined): string {
-  if (a?.queries?.length) return `\n\n[联网搜索] ${a.queries.join('；')}\n\n`
-  if (a?.url) return `\n\n[读取网页] ${a.url}\n\n`
-  return ''
-}
-
-export const deepseekProvider: ChatProvider = {
+export const deepseekProvider = responsesProvider({
   id: 'deepseek',
-
-  async listModels(config) {
-    const res = await net.fetch(`${apiBase(config)}/models`, { headers: headers(config) })
-    if (!res.ok) throw new Error(await readError(res))
-    const j = (await res.json()) as { data?: { id: string; name?: string }[] }
-    return (j.data ?? []).map((m) => ({ id: m.id, name: m.name || m.id }))
-  },
-
-  async streamChat(req: ChatRequest, emit: EmitFn, signal: AbortSignal) {
-    const { requestId, provider } = req
-    const res = await net.fetch(`${apiBase(provider)}/chat/completions`, {
-      method: 'POST',
-      headers: headers(provider),
-      body: JSON.stringify(await buildBody(req, signal)),
-      signal
-    })
-    if (!res.ok || !res.body) {
-      const msg = await readError(res)
-      // 发送前的检查之后文件才失效：记下这些文件，重新生成时按过期处理并提示重传
-      const missing = /file_ids? do(?:es)? not exist/i.test(msg) ? (msg.match(/file-[\w-]+/g) ?? []) : []
-      if (missing.length) {
-        for (const id of missing) gone.add(id)
-        throw new Error('对话中的文件在 DeepSeek 服务器上已不存在（已过期或被删除）。点「重新生成」可按提示重传。')
-      }
-      throw new Error(msg)
-    }
-
-    let usage: Usage | undefined
-    let finishReason: string | undefined
-    let toolCalls: unknown
-    const sources = new Map<string, Source>()
-    let gotText = false
-
-    await readSse(res.body, (data) => {
-      if (data === '[DONE]') return
-      let chunk: DeepSeekChunk
-      try {
-        chunk = JSON.parse(data)
-      } catch {
-        return
-      }
-      if (chunk.error?.message) throw new Error(chunk.error.message)
-      const choice = chunk.choices?.[0]
-      const thought = choice?.delta?.reasoning_content
-      const text = choice?.delta?.content
-      if (thought) emit({ requestId, type: 'delta', thought })
-      if (choice?.server_tool_event?.type === 'call_started') {
-        const progress = actionText(choice.server_tool_event.call?.action)
-        if (progress) emit({ requestId, type: 'delta', thought: progress })
-      }
-      if (choice?.delta?.server_tool_calls?.length) toolCalls = choice.delta.server_tool_calls
-      for (const { url_citation: c } of choice?.delta?.annotations ?? []) {
-        if (c?.url) sources.set(c.url, { uri: c.url, title: c.title || c.url })
-      }
-      if (text) {
-        gotText = true
-        emit({ requestId, type: 'delta', text })
-      }
-      if (choice?.finish_reason) finishReason = choice.finish_reason
-      if (chunk.usage) {
-        const u = chunk.usage
-        const thoughts = u.completion_tokens_details?.reasoning_tokens
-        usage = {
-          promptTokens: u.prompt_tokens,
-          // completion_tokens 包含思考部分，与 Gemini 的统计口径统一为不含思考
-          outputTokens: u.completion_tokens != null ? u.completion_tokens - (thoughts ?? 0) : undefined,
-          thoughtsTokens: thoughts,
-          totalTokens: u.total_tokens
-        }
-      }
-    })
-
-    if (finishReason && ABNORMAL_FINISH[finishReason]) throw new Error(ABNORMAL_FINISH[finishReason])
-    if (!gotText && finishReason !== 'stop') {
-      throw new Error(
-        finishReason === 'length'
-          ? '模型未返回内容：思考过程已达到输出长度上限'
-          : `模型未返回内容（结束原因：${finishReason ?? '连接提前中断'}）`
-      )
-    }
-    emit({ requestId, type: 'done', usage, finishReason, toolCalls, sources: [...sources.values()] })
-  },
-
-  async test(config, model) {
-    const res = await net.fetch(`${apiBase(config)}/chat/completions`, {
-      method: 'POST',
-      headers: headers(config),
-      // 关闭思考以便尽快得到回复
-      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Hi' }], reasoning_effort: 'none' })
-    })
-    if (!res.ok) throw new Error(await readError(res))
-    const j = (await res.json()) as DeepSeekChunk
-    return j.choices?.[0]?.message?.content?.trim() || '(连接成功)'
-  }
-}
+  // 由 DeepSeek 服务端执行，一次请求内完成
+  tools: (p) => [...(p.webSearch ? ['deepseek_web_search'] : []), ...(p.readUrl ? ['deepseek_read_url'] : [])],
+  uploadFile,
+  liveProgress: true,
+  // 不需要回传思考内容，但需原样回传工具调用，才能保留读过的网页
+  keep: (item) => item.type === 'web_search_call',
+  replay: replayCalls,
+  citedOnly: true,
+  explainError: explainMissingFile,
+  // 关闭思考以便尽快得到回复
+  testExtra: { reasoning: { effort: 'none' } }
+})

@@ -93,6 +93,8 @@ export interface ChatParams {
   grokEffort: ThinkingLevel | null
   grokSearch: boolean
   grokXSearch: boolean
+  /** 自定义厂商（共用）：思考等级 */
+  customEffort: ThinkingLevel | null
 }
 
 export interface Usage {
@@ -255,12 +257,18 @@ export interface ModelInfo {
   custom?: boolean
 }
 
+/** 自定义厂商的接口格式，见 providers.ts 中的 PROTOCOLS */
+export type Protocol = 'chat' | 'responses' | 'anthropic' | 'gemini'
+
 export interface ProviderConfig {
   id: string
   name: string
   apiKey: string
   baseUrl: string
   models: ModelInfo[]
+  /** 只有自定义厂商有：协议格式和创建时间 */
+  protocol?: Protocol
+  createdAt?: number
 }
 
 export interface SystemPrompt {

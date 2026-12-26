@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProviderConfig } from '@shared/types'
+import { useDismiss } from '../../lib/useDismiss'
 
 type Models = ProviderConfig['models']
 
@@ -24,22 +25,12 @@ export default function ModelPicker({
     setFilter('')
     // 菜单在设置页下方放不下时滚动到能完整看到
     menuRef.current?.scrollIntoView({ block: 'nearest' })
-    const onDown = (e: MouseEvent): void => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      // 只关闭菜单，不关闭设置窗口
-      e.stopPropagation()
-      setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown, true)
-    document.addEventListener('keydown', onKey, true)
-    return () => {
-      document.removeEventListener('mousedown', onDown, true)
-      document.removeEventListener('keydown', onKey, true)
-    }
-  }, [open, setOpen])
+  }, [open])
+  useDismiss(
+    open,
+    useCallback(() => setOpen(false), [setOpen]),
+    rootRef
+  )
 
   const offered = models.filter((m) => !m.custom)
   const key = filter.trim().toLowerCase()

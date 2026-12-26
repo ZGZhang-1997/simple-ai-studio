@@ -2179,6 +2179,9 @@ body.resizing .toc-resizer.active {
 .field-hint a {
   color: var(--accent);
 }
+.field-hint.error {
+  color: var(--danger);
+}
 .test-result {
   display: flex;
   align-items: flex-start;
@@ -2200,9 +2203,65 @@ body.resizing .toc-resizer.active {
 .test-result.info {
   color: var(--accent);
 }
-/* 选择模型厂商的下拉框 */
-.provider-select {
-  max-width: 16rem;
+/* 选择模型厂商的下拉菜单，右侧为添加自定义厂商的按钮 */
+.provider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.provider-picker {
+  position: relative;
+  width: 16rem;
+}
+.provider-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  right: 0;
+  max-height: min(32rem, 60vh);
+  overflow-y: auto;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+.provider-option {
+  display: flex;
+  align-items: center;
+  min-height: 1.95rem;
+  padding: 0 0.15rem 0 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.93rem;
+  cursor: pointer;
+}
+.provider-option.active {
+  background: var(--bg-hover);
+}
+.provider-option[aria-selected='true'] {
+  color: var(--accent);
+}
+.provider-option-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.provider-option .icon-btn {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+.provider-option .icon-btn:hover {
+  color: var(--danger);
+}
+/* 自定义厂商的协议格式，在名称后面 */
+.provider-protocol {
+  margin-left: 0.6rem;
+  color: var(--text-3);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 /* 已选的模型，列在选择模型的下拉框上面 */
 .chosen-models {
@@ -2227,6 +2286,7 @@ body.resizing .toc-resizer.active {
 .model-picker {
   position: relative;
 }
+.provider-picker-btn,
 .model-picker-btn {
   display: block;
   text-align: left;
@@ -2235,6 +2295,7 @@ body.resizing .toc-resizer.active {
   text-overflow: ellipsis;
   cursor: pointer;
 }
+.provider-picker-btn[aria-expanded='true'],
 .model-picker-btn[aria-expanded='true'] {
   border-color: var(--accent);
 }

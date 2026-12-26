@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowUp, Paperclip, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
 import type { ChatParams, PendingFile } from '@shared/types'
-import { fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
+import { fileRules, fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, setFileDialogDir, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { isModKey, MOD_KEY } from '../../lib/platform'
-import { countCustomParams, togglesOff } from '@shared/providers'
+import { countCustomParams, paramToggles, providerReady, togglesOff } from '@shared/providers'
 import { alertDialog, useUi } from '../../store/uiStore'
 import FileChip from './FileChip'
 import ModelOptions, { modelKey, parseModelKey } from '../common/ModelOptions'
@@ -43,7 +43,12 @@ export default function Composer({
   const provider = settings.providers[params.providerId]
   const modelName = provider?.models.find((m) => m.enabled && m.id === params.model)?.name ?? params.model
   const promptName = settings.systemPrompts.find((p) => p.id === params.systemPromptId)?.name ?? '无系统提示词'
-  const missingKey = !provider?.apiKey.trim()
+  /** 不能发送的原因 */
+  const problem = !provider
+    ? '这个会话使用的厂商已被删除，请重新选择模型。'
+    : providerReady(provider)
+      ? ''
+      : `尚未配置 ${provider.name} 的 ${provider.protocol ? 'API 地址' : 'API Key'}。`
   const customCount = countCustomParams(params)
 
   useEffect(() => {
@@ -56,11 +61,12 @@ export default function Composer({
   }, [sessionId, files])
 
   /** 当前模型不支持的文件的说明 */
-  const supportedText = SUPPORTED_TEXT[params.providerId as keyof typeof SUPPORTED_TEXT]
+  const rules = provider ? fileRules(provider) : ''
+  const supportedText = SUPPORTED_TEXT[rules as keyof typeof SUPPORTED_TEXT]
   const warnOf = (f: PendingFile): string | undefined =>
-    fileSupported(params.providerId, f)
+    !provider || fileSupported(rules, f)
       ? undefined
-      : `当前模型（${provider?.name ?? params.providerId}）不支持此类文件${supportedText ? `；支持：${supportedText}` : ''}`
+      : `当前模型（${provider.name}）不支持此类文件${supportedText ? `；支持：${supportedText}` : ''}`
 
   /** 把选好或拖入的文件加到发送框（同一文件不重复添加） */
   const addPicked = async (picked: { files: PendingFile[]; errors: string[] }): Promise<void> => {
@@ -172,11 +178,11 @@ export default function Composer({
 
   const send = async (): Promise<void> => {
     if (busy || !canSend) return
-    const bad = files.filter((f) => !fileSupported(params.providerId, f))
-    if (bad.length) {
+    const bad = files.filter((f) => !fileSupported(rules, f))
+    if (provider && bad.length) {
       await alertDialog(
         '当前模型不支持这些文件',
-        `${bad.map((f) => `「${f.name}」`).join('、')}\n\n${provider?.name ?? params.providerId} 支持：${supportedText ?? '文本文件'}。请移除这些文件，或换用其他模型。`
+        `${bad.map((f) => `「${f.name}」`).join('、')}\n\n${provider.name} 支持：${supportedText ?? '文本文件'}。请移除这些文件，或换用其他模型。`
       )
       return
     }
@@ -209,19 +215,21 @@ export default function Composer({
           </div>,
           document.body
         )}
-      {missingKey && (
+      {problem && (
         <div className="composer-warn">
           <AlertTriangle size="1em" />
-          <span>尚未配置 {provider?.name ?? params.providerId} 的 API Key。</span>
-          <button
-            className="link-btn"
-            onClick={() => {
-              useUi.setState({ settingsProvider: params.providerId })
-              openSettings('provider')
-            }}
-          >
-            前往设置
-          </button>
+          <span>{problem}</span>
+          {provider && (
+            <button
+              className="link-btn"
+              onClick={() => {
+                useUi.setState({ settingsProvider: params.providerId })
+                openSettings('provider')
+              }}
+            >
+              前往设置
+            </button>
+          )}
         </div>
       )}
       <div className="composer-box">
@@ -304,9 +312,10 @@ export default function Composer({
             </select>
           </div>
 
-          <ThinkingSelect params={params} onChange={(patch) => updateParams(sessionId, patch)} />
+          {provider && <ThinkingSelect params={params} onChange={(patch) => updateParams(sessionId, patch)} />}
 
-          <div className="params-anchor" ref={panelRef}>
+          {/* 自定义厂商没有可设置的开关 */}
+          <div className="params-anchor" ref={panelRef} hidden={!paramToggles(params.providerId).length}>
             <button
               className={`chip-btn${panelOpen ? ' active' : ''}`}
               onClick={() => setPanelOpen((v) => !v)}
