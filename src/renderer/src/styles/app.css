@@ -2473,7 +2473,27 @@ html.mac:not(.fullscreen) .sidebar-head {
   padding-left: var(--mac-lights-w);
 }
 html.mac:not(.fullscreen) .sidebar-rail ~ .main .tabbar {
+  position: relative;
   padding-left: max(0px, calc(var(--mac-lights-w) - 3rem));
+}
+/* 收起时窄栏比红黄绿按钮让出的宽度窄：第一行中窄栏右侧的分割竖线不从按钮中间穿过，
+   而是右移到按钮右侧，作为按钮与标签栏的分界；按钮所在的一段与窄栏同色。第一行以下照常 */
+html.mac:not(.fullscreen) .sidebar-rail {
+  border-right: none;
+  background:
+    linear-gradient(var(--border), var(--border)) right bottom / 1px calc(100% - var(--tab-h) + 1px) no-repeat,
+    var(--bg-sidebar);
+}
+html.mac:not(.fullscreen) .sidebar-rail ~ .main .tabbar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: max(0px, calc(var(--mac-lights-w) - 3rem));
+  box-sizing: border-box;
+  border-right: 1px solid var(--border);
+  background: var(--bg-sidebar);
 }
 /* 没有叠加在标签栏右侧的系统窗口按钮 */
 html.mac .tabbar {
