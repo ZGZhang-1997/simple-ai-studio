@@ -263,7 +263,6 @@ export function registerIpc(): void {
     return { name: basename(filePaths[0]), files }
   })
 
-  ipcMain.handle('data:backup', async () => void (await storage.backupDataDir('before-import')))
   ipcMain.handle('data:pickBackup', async (e): Promise<BackupFile | null> => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {

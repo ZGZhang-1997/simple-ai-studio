@@ -428,8 +428,6 @@ export interface Api {
   exportBackup(tree: Tree): Promise<{ missing: number } | null>
   /** 选择备份文件并读出内容；取消时返回 null */
   pickBackup(): Promise<BackupFile | null>
-  /** 把当前的全部数据复制到 backups 文件夹 */
-  backupData(): Promise<void>
   /** 复制会话中随提问发送的文件（没有时不做任何事） */
   copySessionFiles(from: string, to: string): Promise<void>
   /** 选择要导入的会话文件（.md，可多选）；取消时返回 null */

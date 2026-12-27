@@ -24,7 +24,6 @@ const api: Api = {
   openDataDir: () => ipcRenderer.invoke('data:open'),
   exportBackup: (tree) => ipcRenderer.invoke('data:export', tree),
   pickBackup: () => ipcRenderer.invoke('data:pickBackup'),
-  backupData: () => ipcRenderer.invoke('data:backup'),
   copySessionFiles: (from, to) => ipcRenderer.invoke('files:copySession', from, to),
   pickImportMarkdown: () => ipcRenderer.invoke('import:pickMarkdown'),
   pickImportZip: () => ipcRenderer.invoke('import:pickZip'),

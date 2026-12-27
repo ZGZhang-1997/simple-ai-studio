@@ -94,7 +94,6 @@ export default function ImportBackupDialog({ onClose }: { onClose: () => void })
           />
           同时导入备份中的设置（不含 API Key）
         </label>
-        <div className="field-hint">导入前会自动把当前数据备份到数据目录旁的 backups 文件夹。</div>
         <div className="dialog-actions">
           <button className="btn" disabled={busy} onClick={close}>
             取消

@@ -590,8 +590,8 @@ export interface BackupImportResult {
  * 替换现有会话时，现有的文件夹和会话放入回收站。
  */
 export async function importBackup(backup: BackupFile, options: ImportOptions): Promise<BackupImportResult> {
+  // 下面会读取现有会话的文件，先写完待保存的内容
   await flushAll()
-  await api.backupData()
   const replace = options.existing === 'replace'
   const { sessions: own, trash } = get().tree
   const ownIds = new Set(own.map((m) => m.id))
