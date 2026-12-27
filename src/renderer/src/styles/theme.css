@@ -4,10 +4,24 @@
   --mono: 'Cascadia Code', Consolas, 'Courier New', monospace;
   --radius: 0.5rem;
   --radius-sm: 0.3rem;
-  /* 标签栏高度，与会话名条（.chat-toolbar）同高；须与 defaults.ts 中的 TAB_BAR_REM 一致 */
-  --tab-h: 2.5rem;
+  /* 一个屏幕像素、1px 边线实际画出的粗细，由 lib/screenPixel.ts 按显示缩放设置 */
+  --dp: 1px;
+  --line: 1px;
+  /* 标签栏高度，与会话名条（.chat-toolbar）同高，取整到屏幕像素；须与 defaults.ts 中的 TAB_BAR_REM 一致 */
+  --tab-h: round(2.5rem, var(--dp));
   /* 系统窗口按钮（最小化 / 最大化 / 关闭）的高度；顶栏中的文字和图标与这些按钮的中线对齐 */
   --title-h: env(titlebar-area-height, calc(var(--tab-h) - 1px));
+  /* 收起后的侧边栏，都取整到屏幕像素：
+     按钮边长约 2.2rem，由会话名条的内高（不含下边线）推出，使按钮在名条中到上下线的距离（--rail-pad）相等；
+     --rail-side 为按钮到左右边界和下边界的距离；--rail-top 为第一个按钮到窗口上边界的距离；
+     --rail-gap 为按钮之间的距离，等于第一个按钮到第二个按钮的距离 */
+  --rail-strip: calc(var(--tab-h) - var(--line));
+  --rail-pad: round(calc((var(--rail-strip) - 2.2rem) / 2), var(--dp));
+  --rail-btn: calc(var(--rail-strip) - 2 * var(--rail-pad));
+  --rail-side: round(calc((3rem - var(--line) - var(--rail-btn)) / 2), var(--dp));
+  --rail-w: calc(var(--rail-btn) + 2 * var(--rail-side) + var(--line));
+  --rail-top: round(calc((var(--title-h) - var(--rail-btn)) / 2), var(--dp));
+  --rail-gap: calc(var(--tab-h) + var(--rail-pad) - var(--rail-top) - var(--rail-btn));
   /* 滚动条宽度 */
   --scrollbar-w: 0.6rem;
   /* 对话条和发送框到对话区左右边界的距离，也是发送框到底边的距离 */

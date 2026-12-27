@@ -231,7 +231,7 @@
   container: diagram / inline-size;
 }
 /* 较窄时按钮只显示图标 */
-@container diagram (max-width: 34rem) {
+@container diagram (max-width: 38rem) {
   .code-actions .mini-btn > span {
     display: none;
   }
@@ -252,6 +252,11 @@
     calc((100cqw - 1.8rem - var(--img-w)) * 9999)
   );
   overflow: auto;
+}
+/* 滚动条用主题蓝色 */
+.diagram-view::-webkit-scrollbar-thumb,
+.diagram-view::-webkit-scrollbar-thumb:hover {
+  background-color: var(--accent);
 }
 .diagram-view:is(.zoomed, .reduced) img {
   width: var(--img-w);

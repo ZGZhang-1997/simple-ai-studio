@@ -94,6 +94,7 @@ body.resizing {
 .mini-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.25rem;
   height: 1.65rem;
   padding: 0 0.45rem;
@@ -271,29 +272,31 @@ input[type='radio'] {
 }
 /* 收起后的侧边栏：一列图标 */
 .sidebar-rail {
-  width: 3rem;
+  width: var(--rail-w);
   align-items: center;
 }
 .rail-head {
   height: var(--tab-h);
   display: flex;
-  align-items: center;
-  padding-bottom: calc(var(--tab-h) - var(--title-h));
+  align-items: flex-start;
+  padding-top: var(--rail-top);
   flex-shrink: 0;
 }
 .rail-group {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  padding: 0.25rem 0;
+  gap: var(--rail-gap);
+  /* 第一个按钮与会话名条上下居中对齐 */
+  padding-top: var(--rail-pad);
 }
+/* 最下面的按钮到下边界的距离与到左右边界的相等 */
 .rail-foot {
-  padding-bottom: 0.6rem;
+  padding-bottom: var(--rail-side);
 }
 .rail-btn {
   position: relative;
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--rail-btn);
+  height: var(--rail-btn);
 }
 .rail-badge {
   position: absolute;
@@ -451,8 +454,8 @@ input[type='radio'] {
   top: 0;
   bottom: 0;
   left: calc(var(--guide-x) + 0.465rem);
-  width: 1px;
-  background: var(--border-strong);
+  /* 用边框而不是 1px 宽的背景：边框宽度由浏览器取整到设备像素，系统显示缩放不是整数倍时各层也一样细 */
+  border-left: 1px solid var(--border-strong);
   pointer-events: none;
 }
 .tree-icon {
@@ -871,7 +874,7 @@ body.dragging * {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  height: 2.5rem;
+  height: var(--tab-h);
   padding: 0 1rem;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -1996,20 +1999,24 @@ body.resizing .toc-resizer.active {
   gap: 0.5rem;
   margin-top: 0.3rem;
 }
+/* 默认在窗口底部的中间；会话区有发送框时由 Toast.tsx 移到会话区的中线、发送框上方 */
 .toast {
   position: fixed;
   left: 50%;
   bottom: 2rem;
   transform: translateX(-50%);
   z-index: 120;
+  width: max-content;
+  max-width: 80vw;
   padding: 0.55rem 1rem;
-  border-radius: 2rem;
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 1.25rem;
+  background: var(--bg-elev);
+  color: var(--text);
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
   box-shadow: var(--shadow);
   animation: fade 0.15s ease-out;
-  max-width: 80vw;
 }
 
 /* ================= 导出、导入备份 ================= */
@@ -2702,7 +2709,7 @@ html.mac:not(.fullscreen) .sidebar-head {
 }
 html.mac:not(.fullscreen) .sidebar-rail ~ .main .tabbar {
   position: relative;
-  padding-left: max(0px, calc(var(--mac-lights-w) - 3rem));
+  padding-left: max(0px, calc(var(--mac-lights-w) - var(--rail-w)));
 }
 /* 收起时窄栏比红黄绿按钮让出的宽度窄：第一行中窄栏右侧的分割竖线不从按钮中间穿过，
    而是右移到按钮右侧，作为按钮与标签栏的分界；按钮所在的一段与窄栏同色。第一行以下照常 */
@@ -2718,7 +2725,7 @@ html.mac:not(.fullscreen) .sidebar-rail ~ .main .tabbar::before {
   left: 0;
   top: 0;
   bottom: 0;
-  width: max(0px, calc(var(--mac-lights-w) - 3rem));
+  width: max(0px, calc(var(--mac-lights-w) - var(--rail-w)));
   box-sizing: border-box;
   border-right: 1px solid var(--border);
   background: var(--bg-sidebar);

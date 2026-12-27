@@ -7,8 +7,10 @@ import App from './App'
 import AuxWindowApp from './AuxWindowApp'
 import { AUX_WINDOW, init } from './store/appStore'
 import { IS_MAC } from './lib/platform'
+import { trackScreenPixel } from './lib/screenPixel'
 import { MAC_LIGHTS_W } from '@shared/platform'
 
+trackScreenPixel()
 if (IS_MAC) {
   document.documentElement.classList.add('mac')
   document.documentElement.style.setProperty('--mac-lights-w', `${MAC_LIGHTS_W}px`)

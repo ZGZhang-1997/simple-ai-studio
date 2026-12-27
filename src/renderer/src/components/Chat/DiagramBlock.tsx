@@ -229,7 +229,7 @@ export default function DiagramBlock({ kind, code, ready, children }: Props): Re
               />
             </>
           )}
-          <CopyButton text={code} label="复制" title="复制原代码" />
+          <CopyButton text={code} label="复制原代码" title="复制原代码" />
           {svg && <DownloadButton onSave={() => saveSvg(svg, DIAGRAM_LABELS[kind], dark)} />}
         </div>
       </div>
