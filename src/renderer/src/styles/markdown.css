@@ -120,10 +120,28 @@
   align-items: center;
   justify-content: space-between;
   height: 2rem;
-  padding: 0 0.3rem 0 0.8rem;
+  padding: 0 0 0 0.8rem;
   border-bottom: 1px solid var(--border);
   font-size: 0.8rem;
   color: var(--text-3);
+}
+/* 悬停背景到代码块右边框与到标题行上下边界的距离相等，圆角与代码块的圆角同心：按钮占满标题行、贴着右边框，
+   间距用透明边框留出。边框宽度由浏览器取整到设备像素，三边必然相等；背景的圆角 = 按钮圆角 − 间距 */
+.code-head .mini-btn {
+  height: 100%;
+  border: var(--head-gap) solid transparent;
+  border-radius: calc(var(--radius) - 1px);
+  background-clip: padding-box;
+}
+.code-head .mini-btn + .mini-btn {
+  margin-left: calc(-1 * var(--head-gap));
+}
+/* 抵消图标自带的留白，使图标加文字在背景中居中（按实测） */
+.code-actions .mini-btn > :is(.lucide-rotate-ccw, .lucide-download, .lucide-moon):first-child {
+  margin-left: -0.06em;
+}
+.code-actions .mini-btn > .lucide-sun:first-child {
+  margin-left: -0.03em;
 }
 .code-lang {
   font-family: var(--mono);
@@ -206,25 +224,44 @@
 .code-actions {
   display: flex;
   align-items: center;
-  gap: 0.1rem;
+  height: 100%;
   min-width: 0;
 }
+.diagram-block {
+  container: diagram / inline-size;
+}
+/* 较窄时按钮只显示图标 */
+@container diagram (max-width: 34rem) {
+  .code-actions .mini-btn > span {
+    display: none;
+  }
+}
+/* 底色由元素上的 data-theme 决定（「白底」「黑底」），默认与主题一致 */
 .diagram-view {
   padding: 0.9rem;
   overflow-x: auto;
   text-align: center;
-  /* 图表按浅色设计，深色主题下也放在白底上 */
-  background: #fff;
+  background: var(--bg-diagram);
+}
+/* 放大到比框还宽时在框内滚动，此时高度不超过提问和发送框之间看得见的部分，横向滚动条才不会被挡住；
+   没有框宽时不限制高度（最后一项：剩余宽度为正时极大，为负时不起作用）。--img-w 为放大后的宽度 */
+.diagram-view.zoomed {
+  max-height: max(
+    14rem,
+    calc(var(--chat-h, 85vh) - var(--composer-h, 0px) - 9.5rem),
+    calc((100cqw - 1.8rem - var(--img-w)) * 9999)
+  );
+  overflow: auto;
+}
+.diagram-view:is(.zoomed, .reduced) img {
+  width: var(--img-w);
+  max-width: none;
 }
 .diagram-view img {
   display: inline-block;
   max-width: min(100%, var(--image-w));
   height: auto;
   vertical-align: top;
-}
-.diagram-view.wide img {
-  width: 100%;
-  max-width: 100%;
 }
 .diagram-loading {
   display: flex;

@@ -120,7 +120,7 @@ export default function AboutSettings(): React.JSX.Element {
           </button>
         </div>
         <UpdateStatus />
-        <div className="field-hint">启动时会自动检查一次。新版本从 GitHub 下载，使用「网络环境」中的代理设置。</div>
+        <div className="field-hint">新版本将从 GitHub 下载。</div>
       </div>
     </div>
   )

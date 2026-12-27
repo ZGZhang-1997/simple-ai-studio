@@ -1,12 +1,18 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
-export function CopyButton({ text, label }: { text: string; label?: string }): React.JSX.Element {
+interface Props {
+  text: string
+  label?: string
+  title?: string
+}
+
+export function CopyButton({ text, label, title = '复制' }: Props): React.JSX.Element {
   const [done, setDone] = useState(false)
   return (
     <button
       className="mini-btn"
-      title="复制"
+      title={title}
       onClick={async () => {
         await navigator.clipboard.writeText(text)
         setDone(true)

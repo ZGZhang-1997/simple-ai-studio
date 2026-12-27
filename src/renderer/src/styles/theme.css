@@ -20,8 +20,10 @@
   --btn-edge: calc(5rem / 14);
   /* 提问停在顶部时的位置：上移 1px，使其上边框与会话名条的下边线重合 */
   --sticky-top: -1px;
-  /* 回复中图片、图表默认的最大宽度（「加宽」后占满对话区） */
+  /* 回复中图片、图表默认的最大宽度 */
   --image-w: 30rem;
+  /* 代码块标题行中按钮的悬停背景到右边框、上下边界的距离 */
+  --head-gap: calc(2rem / 14);
 }
 
 :root,
@@ -35,6 +37,7 @@
   --bg-input: #f4f5f7;
   --bg-user: #f1f3f4;
   --bg-code: #f6f8fa;
+  --bg-diagram: #ffffff;
   --bg-tabbar: #f0f1f3;
   --border: #e3e4e8;
   --border-strong: #cfd2d8;
@@ -80,6 +83,8 @@
   --bg-input: #25272b;
   --bg-user: #26282c;
   --bg-code: #121315;
+  /* 图表的「黑底」，与 darkSvg.ts 中的 DARK_BG 一致 */
+  --bg-diagram: #232428;
   --bg-tabbar: #121315;
   --border: #2d2f33;
   --border-strong: #3c3f45;

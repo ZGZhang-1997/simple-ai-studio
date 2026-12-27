@@ -3,6 +3,7 @@ import { MessageSquarePlus } from 'lucide-react'
 import { createSession, setSidebarWidth, useApp } from './store/appStore'
 import { useUi } from './store/uiStore'
 import { checkForUpdate } from './store/updateStore'
+import { useDarkTheme } from './lib/useDarkTheme'
 import Sidebar, { SidebarRail } from './components/Sidebar/Sidebar'
 import TabBar from './components/Tabs/TabBar'
 import ChatView from './components/Chat/ChatView'
@@ -18,19 +19,16 @@ export function useAppearance(native = true): void {
   const theme = useApp((s) => s.settings.appearance.theme)
   const fontSize = useApp((s) => s.settings.appearance.fontSize)
   const ready = useApp((s) => s.ready)
+  const dark = useDarkTheme()
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = (): void => {
-      const dark = theme === 'dark' || (theme === 'system' && mq.matches)
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      if (ready && native) void window.api.setTitleBar({ fontSize, dark })
-    }
-    apply()
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    if (ready && native) void window.api.setTitleBar({ fontSize, dark })
+  }, [dark, fontSize, ready, native])
+
+  useEffect(() => {
     if (ready && native) void window.api.setNativeTheme(theme)
-    mq.addEventListener('change', apply)
-    return () => mq.removeEventListener('change', apply)
-  }, [theme, fontSize, ready, native])
+  }, [theme, ready, native])
 
   useEffect(() => {
     document.documentElement.style.fontSize = `${fontSize}px`

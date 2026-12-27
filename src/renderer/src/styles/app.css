@@ -105,7 +105,7 @@ body.resizing {
   cursor: pointer;
 }
 .mini-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
+  background-color: var(--accent-soft);
 }
 .mini-btn:disabled {
   opacity: 0.45;
@@ -139,7 +139,8 @@ body.resizing {
 :is(.mini-btn, .expand-btn, .chip-btn) > :is(.lucide-chevrons-down-up, .lucide-chevrons-up-down):first-child {
   margin-left: -0.25em;
 }
-:is(.mini-btn, .expand-btn, .chip-btn) > :is(.lucide-trash-2, .lucide-table-of-contents):first-child {
+:is(.mini-btn, .expand-btn, .chip-btn)
+  > :is(.lucide-trash-2, .lucide-table-of-contents, .lucide-zoom-in, .lucide-zoom-out):first-child {
   margin-left: -0.08em;
 }
 .send-btn > .lucide-arrow-up:last-child {

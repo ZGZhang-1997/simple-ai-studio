@@ -1,4 +1,5 @@
 import type { DiagramKind, RenderResult } from '@shared/diagrams'
+import { DARK_BG, withBackground } from './darkSvg'
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -151,8 +152,8 @@ function utf8ToBase64(s: string): string {
 
 export const svgDataUrl = (svg: string): string => `data:image/svg+xml;base64,${utf8ToBase64(svg)}`
 
-/** SVG 转 PNG（2 倍分辨率，白色背景）；失败时返回 null */
-async function svgToPng(svg: string): Promise<string | null> {
+/** SVG 转 PNG（2 倍分辨率，加上底色）；失败时返回 null */
+async function svgToPng(svg: string, background: string): Promise<string | null> {
   try {
     const img = new Image()
     img.src = svgDataUrl(svg)
@@ -162,7 +163,7 @@ async function svgToPng(svg: string): Promise<string | null> {
     canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
     const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#fff'
+    ctx.fillStyle = background
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     return canvas.toDataURL('image/png').split(',')[1]
@@ -177,10 +178,11 @@ const stamp = (): string => {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
 }
 
-/** 保存图表：可选 PNG 或 SVG */
-export async function saveSvg(svg: string, name: string): Promise<string | null> {
-  const png = await svgToPng(svg)
-  const variants = [...(png ? [{ ext: 'png', data: png }] : []), { ext: 'svg', data: utf8ToBase64(svg) }]
+/** 保存图表：可选 PNG 或 SVG；dark 为「黑底」的图，SVG 也带上底色 */
+export async function saveSvg(svg: string, name: string, dark: boolean): Promise<string | null> {
+  const png = await svgToPng(svg, dark ? DARK_BG : '#fff')
+  const file = dark ? withBackground(svg, DARK_BG) : svg
+  const variants = [...(png ? [{ ext: 'png', data: png }] : []), { ext: 'svg', data: utf8ToBase64(file) }]
   return window.api.saveImage(`${name}-${stamp()}`, variants)
 }
 
