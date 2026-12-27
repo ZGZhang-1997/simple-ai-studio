@@ -288,16 +288,18 @@ export default function Composer({
               <button>
                 <span className="chip-label">{promptName}</span>
               </button>
-              <option value="">无系统提示词</option>
-              {settings.systemPrompts.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+              <div className="picker-scroll">
+                <option value="">无系统提示词</option>
+                {settings.systemPrompts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <hr />
+                <option value="__manage__" className="option-action">
+                  管理系统提示词…
                 </option>
-              ))}
-              <hr />
-              <option value="__manage__" className="option-action">
-                管理系统提示词…
-              </option>
+              </div>
             </select>
           </div>
 

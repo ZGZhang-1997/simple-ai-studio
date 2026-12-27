@@ -65,7 +65,7 @@ export default function ModelSelect({
         <button>
           <span className="chip-label">{name}</span>
         </button>
-        <div className="model-scroll" ref={listRef} onScroll={place}>
+        <div className="picker-scroll" ref={listRef} onScroll={place}>
           <ModelOptions settings={settings} providerId={params.providerId} model={params.model} />
         </div>
       </select>

@@ -10,7 +10,6 @@ import {
 } from '@shared/chatImport'
 import {
   expiredTrash,
-  flushAll,
   errText,
   importChats,
   purgeExpiredTrash,
@@ -18,7 +17,9 @@ import {
   updateSettings,
   useApp
 } from '../../store/appStore'
-import { alertDialog, confirmDialog, showToast } from '../../store/uiStore'
+import { alertDialog, confirmDialog } from '../../store/uiStore'
+import ExportBackupDialog from './ExportBackupDialog'
+import ImportBackupDialog from './ImportBackupDialog'
 
 const SOURCES: { value: ImportSource; label: string }[] = [
   { value: 'aistudio', label: 'Google AI Studio' },
@@ -160,6 +161,7 @@ function ChatImport(): React.JSX.Element {
 export default function DataSettings(): React.JSX.Element {
   const dataDir = useApp((s) => s.dataDir)
   const retention = useApp((s) => s.settings.trash.retention)
+  const [dialog, setDialog] = useState<'export' | 'import' | null>(null)
 
   const changeRetention = async (v: TrashRetention): Promise<void> => {
     const n = expiredTrash(v).length
@@ -189,40 +191,15 @@ export default function DataSettings(): React.JSX.Element {
           </div>
         </div>
         <div className="row-actions">
-          <button
-            className="btn"
-            onClick={async () => {
-              await flushAll()
-              try {
-                const p = await window.api.exportBackup()
-                if (p) showToast('备份已导出')
-              } catch (e) {
-                await alertDialog('导出失败', (e as Error).message)
-              }
-            }}
-          >
+          <button className="btn" onClick={() => setDialog('export')}>
             <Upload size="1em" /> 导出备份
           </button>
-          <button
-            className="btn"
-            onClick={async () => {
-              const ok = await confirmDialog(
-                '导入备份',
-                '导入会用备份文件替换当前所有会话与设置（API Key 保留）。导入前会自动把当前数据备份到数据目录旁的 backups 文件夹。是否继续？',
-                { okText: '选择文件' }
-              )
-              if (!ok) return
-              await flushAll()
-              try {
-                if (await window.api.importBackup()) location.reload()
-              } catch (e) {
-                await alertDialog('导入失败', (e as Error).message)
-              }
-            }}
-          >
+          <button className="btn" onClick={() => setDialog('import')}>
             <Download size="1em" /> 导入备份
           </button>
         </div>
+        {dialog === 'export' && <ExportBackupDialog onClose={() => setDialog(null)} />}
+        {dialog === 'import' && <ImportBackupDialog onClose={() => setDialog(null)} />}
         <div className="field-hint">备份文件不包含 API Key 和随提问发送的文件。</div>
       </div>
 

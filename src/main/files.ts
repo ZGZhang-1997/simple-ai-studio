@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import { existsSync, promises as fs } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { FILE_LIMITS, FILE_TYPES, fmtSize } from '@shared/attachments'
 import type { Attachment, ExpiredFile, PendingFile } from '@shared/types'
@@ -16,6 +16,12 @@ const FILE_ID_RE = /^[A-Za-z0-9-]+(\.[A-Za-z0-9]+)?$/
 export function sessionFilesDir(sessionId: string): string {
   if (!SESSION_ID_RE.test(sessionId)) throw new Error(`非法会话 ID: ${sessionId}`)
   return join(getDataDir(), 'files', sessionId)
+}
+
+/** 把一个会话中随提问发送的文件复制给另一个会话（没有时不做任何事） */
+export async function copySessionFiles(from: string, to: string): Promise<void> {
+  const dir = sessionFilesDir(from)
+  if (existsSync(dir)) await fs.cp(dir, sessionFilesDir(to), { recursive: true })
 }
 
 function filePath(sessionId: string, id: string): string {

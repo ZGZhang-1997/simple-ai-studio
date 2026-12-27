@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { CheckCircle2, LoaderCircle, XCircle } from 'lucide-react'
-import { PROVIDERS, sortedProviders } from '@shared/providers'
-import type { NetworkReport, ProxyMode } from '@shared/types'
+import type { NetworkExit, ProxyMode } from '@shared/types'
 import { updateSettings, useApp } from '../../store/appStore'
 import { showToast } from '../../store/uiStore'
 
 const MODES: [ProxyMode, string][] = [
-  ['system', '使用系统代理'],
+  ['system', '使用系统代理（推荐）'],
   ['direct', '不使用代理'],
   ['custom', '自定义代理']
 ]
@@ -19,32 +18,16 @@ function countryName(code: string): string {
   }
 }
 
-function Row({ label, ok, text }: { label: string; ok: boolean; text: string }): React.JSX.Element {
-  return (
-    <div className={`test-result ${ok ? 'info' : 'fail'}`}>
-      {ok ? <CheckCircle2 size="1em" /> : <XCircle size="1em" />}
-      <span>
-        {label}：{text}
-      </span>
-    </div>
-  )
-}
-
 export default function NetworkSettings(): React.JSX.Element {
   const proxy = useApp((s) => s.settings.proxy)
-  const providers = useApp((s) => s.settings.providers)
   const [testing, setTesting] = useState(false)
-  const [result, setResult] = useState<{ proxy: typeof proxy; report: NetworkReport } | null>(null)
+  const [result, setResult] = useState<{ proxy: typeof proxy; exit: NetworkExit } | null>(null)
 
   const test = async (): Promise<void> => {
     setTesting(true)
     setResult(null)
     try {
-      const targets = sortedProviders(providers)
-        .map((p) => ({ name: p.name, url: p.baseUrl.trim() || (PROVIDERS[p.id]?.baseUrl ?? '') }))
-        // 还没有填写地址的自定义厂商
-        .filter((t) => t.url)
-      setResult({ proxy, report: await window.api.testNetwork(proxy, targets) })
+      setResult({ proxy, exit: await window.api.testNetwork(proxy) })
     } catch (e) {
       showToast(`测试失败：${(e as Error).message}`)
     } finally {
@@ -53,7 +36,7 @@ export default function NetworkSettings(): React.JSX.Element {
   }
 
   // 测试后又改了代理设置：旧结果不再适用
-  const report = result?.proxy === proxy ? result.report : null
+  const exit = result?.proxy === proxy ? result.exit : null
 
   return (
     <div className="form">
@@ -91,24 +74,13 @@ export default function NetworkSettings(): React.JSX.Element {
             {testing && <LoaderCircle className="spin" size="1em" />} {testing ? '测试中…' : '测试'}
           </button>
         </div>
-        <div className="field-hint">
-          使用上面的代理设置，查询出口 IP 和地区，检查各厂商的 API 地址能否连接。不会向外发送 API Key。
-        </div>
-        {report && (
+        <div className="field-hint">查询出口 IP 和地区（部分大模型提供方对于出口IP地区有要求）</div>
+        {exit && (
           <>
-            <Row
-              label="出口"
-              ok={report.exit.ok}
-              text={report.exit.ok ? `${countryName(report.exit.country)}，${report.exit.ip}` : `查询失败，${report.exit.error}`}
-            />
-            {report.targets.map((t) => (
-              <Row
-                key={t.name}
-                label={t.name}
-                ok={t.ok}
-                text={t.ok ? `可以连接，${t.ms} 毫秒，${t.proxy ? `经代理 ${t.proxy}` : '未经代理'}` : `无法连接，${t.error}`}
-              />
-            ))}
+            <div className={`test-result ${exit.ok ? 'info' : 'fail'}`}>
+              {exit.ok ? <CheckCircle2 size="1em" /> : <XCircle size="1em" />}
+              <span>出口：{exit.ok ? `${countryName(exit.country)}，${exit.ip}` : `查询失败，${exit.error}`}</span>
+            </div>
             <div className="field-hint">代理按规则分流时，访问不同网站的出口可能不同。</div>
           </>
         )}

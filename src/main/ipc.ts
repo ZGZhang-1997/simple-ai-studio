@@ -2,13 +2,13 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, session, shell }
 import { promises as fs } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import type { MainDiagramKind } from '@shared/diagrams'
-import { normalizeSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
+import type { BackupFile } from '@shared/backup'
+import { defaultSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
 import { macLightsPosition } from '@shared/platform'
 import type {
   Attachment,
   ChatEvent,
   ChatRequest,
-  NetworkTarget,
   PendingFile,
   ProviderConfig,
   SessionData,
@@ -59,14 +59,6 @@ function friendlyError(e: unknown): string {
     return `网络连接失败，请检查网络或代理设置。(${msg})`
   }
   return msg
-}
-
-interface BackupFile {
-  format: 'simple-ai-studio-backup'
-  exportedAt: string
-  settings: unknown
-  tree: Tree
-  sessions: SessionData[]
 }
 
 export function registerIpc(): void {
@@ -127,10 +119,10 @@ export function registerIpc(): void {
     }
   })
 
-  ipcMain.handle('network:test', async (_e, proxy: Settings['proxy'], targets: NetworkTarget[]) => {
+  ipcMain.handle('network:test', async (_e, proxy: Settings['proxy']) => {
     // 设置是延迟写盘的，先确保测试的是界面上当前的代理
     if (JSON.stringify(proxy) !== appliedProxy) await applyProxy({ proxy })
-    return testNetwork(targets)
+    return testNetwork()
   })
 
   ipcMain.handle('render:diagram', (_e, kind: MainDiagramKind, code: string, plantumlServer: string) =>
@@ -159,6 +151,7 @@ export function registerIpc(): void {
     files.importFiles(sessionId, pending)
   )
   ipcMain.handle('files:delete', (_e, sessionId: string, ids: string[]) => files.deleteFiles(sessionId, ids))
+  ipcMain.handle('files:copySession', (_e, from: string, to: string) => files.copySessionFiles(from, to))
   ipcMain.handle('files:openPicked', (_e, path: string) => files.openPicked(path))
   ipcMain.handle('files:open', (_e, sessionId: string, id: string, name: string) => files.openFile(sessionId, id, name))
   // 目前只有 DeepSeek 的文件会过期（其他厂商每次以内嵌数据发送）
@@ -207,7 +200,7 @@ export function registerIpc(): void {
     if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
   })
 
-  ipcMain.handle('data:export', async (e) => {
+  ipcMain.handle('data:export', async (e, selected: Tree) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const stamp = new Date().toISOString().slice(0, 10)
     const { canceled, filePath } = await dialog.showSaveDialog(win!, {
@@ -217,13 +210,20 @@ export function registerIpc(): void {
     })
     if (canceled || !filePath) return null
     const settings = await storage.loadSettings()
-    // 备份文件不包含 API Key
+    // 备份文件不包含 API Key，也不包含界面布局等只与本机有关的内容
     for (const p of Object.values(settings.providers)) p.apiKey = ''
-    const tree = await storage.loadTree()
+    settings.recentParams = []
+    settings.ui = defaultSettings().ui
     const sessions: SessionData[] = []
-    for (const id of await storage.listSessionIds()) {
+    for (const { id } of selected.sessions) {
       const s = await storage.loadSession(id)
       if (s) sessions.push(s)
+    }
+    const found = new Set(sessions.map((s) => s.id))
+    const tree: Tree = {
+      folders: selected.folders,
+      sessions: selected.sessions.filter((s) => found.has(s.id)),
+      trash: []
     }
     const backup: BackupFile = {
       format: 'simple-ai-studio-backup',
@@ -233,7 +233,7 @@ export function registerIpc(): void {
       sessions
     }
     await fs.writeFile(filePath, JSON.stringify(backup), 'utf8')
-    return filePath
+    return { missing: selected.sessions.length - sessions.length }
   })
 
   // 从其他程序导入会话：选择导出的文件，读出内容交给渲染进程解析
@@ -263,30 +263,26 @@ export function registerIpc(): void {
     return { name: basename(filePaths[0]), files }
   })
 
-  ipcMain.handle('data:import', async (e) => {
+  ipcMain.handle('data:backup', async () => void (await storage.backupDataDir('before-import')))
+  ipcMain.handle('data:pickBackup', async (e): Promise<BackupFile | null> => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
-      title: '导入备份',
+      title: '选择备份文件',
       filters: [{ name: 'JSON', extensions: ['json'] }],
       properties: ['openFile']
     })
-    if (canceled || !filePaths[0]) return false
-    const backup = JSON.parse(await fs.readFile(filePaths[0], 'utf8')) as BackupFile
-    if (backup?.format !== 'simple-ai-studio-backup') throw new Error('不是有效的 Simple AI Studio 备份文件')
-
-    // 导入前先备份当前数据
-    await storage.backupDataDir('before-import')
-    const current = await storage.loadSettings()
-    const settings = normalizeSettings(backup.settings)
-    // 保留当前已配置的 API Key
-    for (const [id, p] of Object.entries(settings.providers)) {
-      if (!p.apiKey && current.providers[id]) p.apiKey = current.providers[id].apiKey
+    if (canceled || !filePaths[0]) return null
+    const text = await fs.readFile(filePaths[0], 'utf8')
+    let backup: BackupFile | undefined
+    try {
+      backup = JSON.parse(text)
+    } catch {
+      // 不是 JSON，按下面的格式不对处理
     }
-    for (const id of await storage.listSessionIds()) await storage.deleteSession(id)
-    for (const s of backup.sessions ?? []) await storage.saveSession(s)
-    await storage.saveTree(normalizeTree(backup.tree))
-    await storage.saveSettings(settings)
-    await applyProxy(settings)
-    return true
+    if (backup?.format !== 'simple-ai-studio-backup') {
+      throw new Error(`「${basename(filePaths[0])}」不是有效的 Simple AI Studio 备份文件`)
+    }
+    const sessions = Array.isArray(backup.sessions) ? backup.sessions : []
+    return { ...backup, tree: normalizeTree(backup.tree), sessions: sessions.filter((s) => typeof s?.id === 'string') }
   })
 }

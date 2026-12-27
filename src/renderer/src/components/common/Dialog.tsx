@@ -23,11 +23,15 @@ export default function Dialog(): React.JSX.Element | null {
     dialog.resolve(dialog.kind === 'prompt' ? value : dialog.kind === 'choice' ? (primary?.value ?? null) : true)
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
+    <div className="overlay dialog-overlay" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
       <div
         className="dialog"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') cancel()
+          if (e.key === 'Escape') {
+            // 只关闭这个对话框，不关闭下面的设置、回收站等窗口
+            e.stopPropagation()
+            cancel()
+          }
           // 焦点在按钮上时由按钮自身响应，否则在「取消」上按 Enter 会变成确定
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) ok()
         }}

@@ -1,4 +1,5 @@
 import type { ResizeDir } from './auxWindow'
+import type { BackupFile } from './backup'
 import type { MainDiagramKind, RenderResult } from './diagrams'
 import type { AppMenuCommand } from './platform'
 
@@ -379,16 +380,8 @@ export interface RemoteModel {
   name: string
 }
 
-export interface NetworkTarget {
-  name: string
-  url: string
-}
-
-export interface NetworkReport {
-  exit: { ok: true; ip: string; country: string } | { ok: false; error: string }
-  /** proxy 为空字符串表示未经代理 */
-  targets: (NetworkTarget & ({ ok: true; ms: number; proxy: string } | { ok: false; error: string }))[]
-}
+/** 出口 IP 和国家代码 */
+export type NetworkExit = { ok: true; ip: string; country: string } | { ok: false; error: string }
 
 /** 检查更新的结果 */
 export type UpdateCheck =
@@ -425,13 +418,20 @@ export interface Api {
   onChatEvent(cb: (e: ChatEvent) => void): () => void
   listModels(provider: ProviderConfig): Promise<RemoteModel[]>
   testProvider(provider: ProviderConfig, model: string): Promise<string>
-  testNetwork(proxy: Settings['proxy'], targets: NetworkTarget[]): Promise<NetworkReport>
+  /** 用给定的代理设置查询出口 IP 和地区 */
+  testNetwork(proxy: Settings['proxy']): Promise<NetworkExit>
   setNativeTheme(mode: ThemeMode): Promise<void>
   /** 更新窗口右上角系统按钮的高度与颜色，使其与标签栏对齐 */
   setTitleBar(opts: { fontSize: number; dark: boolean }): Promise<void>
   openDataDir(): Promise<void>
-  exportBackup(): Promise<string | null>
-  importBackup(): Promise<boolean>
+  /** 选择保存位置，把 tree 中的会话和设置写入备份文件；missing 为内容缺失、没有导出的会话数，取消时返回 null */
+  exportBackup(tree: Tree): Promise<{ missing: number } | null>
+  /** 选择备份文件并读出内容；取消时返回 null */
+  pickBackup(): Promise<BackupFile | null>
+  /** 把当前的全部数据复制到 backups 文件夹 */
+  backupData(): Promise<void>
+  /** 复制会话中随提问发送的文件（没有时不做任何事） */
+  copySessionFiles(from: string, to: string): Promise<void>
   /** 选择要导入的会话文件（.md，可多选）；取消时返回 null */
   pickImportMarkdown(): Promise<{ name: string; text: string }[] | null>
   /** 选择要导入的 .zip 文件，返回其中的 JSON 文件（路径 → 内容）；取消时返回 null */

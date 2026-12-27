@@ -188,15 +188,6 @@ export async function deleteSession(id: string): Promise<void> {
   await fs.rm(join(getDataDir(), 'files', id), { recursive: true, force: true })
 }
 
-export async function listSessionIds(): Promise<string[]> {
-  try {
-    const files = await fs.readdir(sessionsDir())
-    return files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))
-  } catch {
-    return []
-  }
-}
-
 // ---------- 备份 ----------
 export async function backupDataDir(reason: string): Promise<string> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')

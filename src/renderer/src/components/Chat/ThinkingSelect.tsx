@@ -31,12 +31,14 @@ export default function ThinkingSelect({
         value={effectiveThinkingLevel(params) ?? ''}
         onChange={(e) => onChange({ [thinkingKey(params.providerId)]: e.target.value || null })}
       >
-        {!spec.default && <option value="">默认</option>}
-        {spec.levels.map((l) => (
-          <option key={l} value={l === spec.default ? '' : l}>
-            {LEVEL_NAMES[l] + (l === spec.default ? '（默认）' : '')}
-          </option>
-        ))}
+        <div className="picker-scroll">
+          {!spec.default && <option value="">默认</option>}
+          {spec.levels.map((l) => (
+            <option key={l} value={l === spec.default ? '' : l}>
+              {LEVEL_NAMES[l] + (l === spec.default ? '（默认）' : '')}
+            </option>
+          ))}
+        </div>
       </select>
     </div>
   )

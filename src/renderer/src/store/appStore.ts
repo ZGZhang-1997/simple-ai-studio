@@ -35,6 +35,7 @@ import {
   type Turn
 } from '@shared/types'
 import { providerReady } from '@shared/providers'
+import { addToTree, coversTurns, importSettings, type BackupFile, type ImportOptions } from '@shared/backup'
 import { IMPORT_MODEL_LABEL, type ImportedChat, type ImportSource } from '@shared/chatImport'
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
@@ -575,6 +576,85 @@ export async function importChats(chats: ImportedChat[], source: ImportSource): 
   return metas.map((m) => m.id)
 }
 
+export interface BackupImportResult {
+  imported: number
+  /** 现有会话中已有相同内容、没有重复导入的 */
+  existing: number
+  /** 备份中缺少内容的 */
+  failed: number
+}
+
+/**
+ * 导入备份中的会话。与现有会话合并时，同一会话（ID 相同）不重复导入：现有的内容不少于备份的，保持不变；
+ * 备份比现有的多出后续对话的，补到现有会话中；两边各有不同内容的，备份中的另存为一个会话。
+ * 替换现有会话时，现有的文件夹和会话放入回收站。
+ */
+export async function importBackup(backup: BackupFile, options: ImportOptions): Promise<BackupImportResult> {
+  await flushAll()
+  await api.backupData()
+  const replace = options.existing === 'replace'
+  const { sessions: own, trash } = get().tree
+  const ownIds = new Set(own.map((m) => m.id))
+  const used = new Set([...own, ...trash.flatMap((i) => i.sessions)].map((m) => m.id))
+  const contents = new Map(backup.sessions.map((s) => [s.id, s]))
+  const metas: SessionMeta[] = []
+  const written: SessionData[] = []
+  const result = { imported: 0, existing: 0, failed: 0 }
+
+  for (const { temporary: _t, ...meta } of backup.tree.sessions) {
+    const saved = contents.get(meta.id)
+    if (!saved) {
+      result.failed++
+      continue
+    }
+    let id = meta.id
+    // 辅助窗口中的会话不一定在备份中，恢复为没有打开
+    const { aux: _a, ...data }: SessionData = {
+      ...saved,
+      params: normalizeParams(saved.params),
+      turns: saved.turns ?? []
+    }
+    if (!replace && ownIds.has(id)) {
+      const mine = get().sessions[id] ?? (await api.loadSession(id))
+      const turns = mine?.turns ?? []
+      if (mine && coversTurns(turns, data.turns)) {
+        result.existing++
+        continue
+      }
+      if (coversTurns(data.turns, turns)) {
+        const merged: SessionData = { ...mine, ...data, params: mine?.params ?? data.params }
+        if (get().sessions[id]) set((s) => ({ sessions: { ...s.sessions, [id]: merged } }))
+        await api.saveSession(merged)
+        unreadable.delete(id)
+        touchMeta(id, { updatedAt: Math.max(meta.updatedAt, own.find((m) => m.id === id)?.updatedAt ?? 0) })
+        written.push(merged)
+        result.imported++
+        continue
+      }
+    }
+    // 与现有的、回收站中的会话重复，或不能作为文件名的 ID：换一个，随提问发送的文件也复制一份
+    if (used.has(id) || !/^[\w-]+$/.test(id)) {
+      id = newId()
+      if (used.has(meta.id)) await api.copySessionFiles(meta.id, id)
+    }
+    used.add(id)
+    await api.saveSession({ ...data, id })
+    written.push({ ...data, id })
+    metas.push({ ...meta, id })
+    result.imported++
+  }
+
+  if (replace) for (const m of get().tree.sessions) retireSession(m.id)
+  updateTree((t) =>
+    addToTree(replace ? trashAll(t) : t, { folders: backup.tree.folders, sessions: metas }, options.folders, newId)
+  )
+  const added = new Set(metas.map((m) => m.id))
+  if (get().tree.sessions.some((m) => added.has(m.id) && m.folderId === UNCATEGORIZED_ID)) expandFolder(UNCATEGORIZED_ID)
+  updateSettings((s) => importSettings(s, backup.settings, written, options.settings))
+  await flushAll()
+  return result
+}
+
 export function createFolder(parentId: string | null, name = '新建文件夹'): string {
   const id = newId()
   const folder: Folder = { id, name, parentId, createdAt: Date.now() }
@@ -778,22 +858,50 @@ function retireSession(id: string): void {
   pendingTasks.delete(`session:${id}`)
 }
 
+const sessionTrashItem = (t: Tree, m: SessionMeta): TrashItem => ({
+  id: newId(),
+  kind: 'session',
+  name: m.title,
+  deletedAt: Date.now(),
+  ancestors: ancestorChain(t, m.folderId),
+  folders: [],
+  sessions: [m]
+})
+
+/** 文件夹连同其子文件夹和会话 */
+function folderTrashItem(t: Tree, folder: Folder): TrashItem {
+  const ids = descendantFolderIds(t, folder.id)
+  return {
+    id: newId(),
+    kind: 'folder',
+    name: folder.name,
+    deletedAt: Date.now(),
+    ancestors: ancestorChain(t, folder.parentId),
+    folders: [folder, ...t.folders.filter((f) => ids.has(f.id) && f.id !== folder.id)],
+    sessions: t.sessions.filter((s) => ids.has(s.folderId))
+  }
+}
+
+/** 把全部文件夹和会话放入回收站：最外层的文件夹各为一项，「未分类」中的会话各为一项 */
+function trashAll(t: Tree): Tree {
+  const items = childEntries(t, null)
+    .filter((e): e is Extract<TreeEntry, { kind: 'folder' }> => e.kind === 'folder' && e.item.id !== UNCATEGORIZED_ID)
+    .map((e) => folderTrashItem(t, e.item))
+  const loose = t.sessions.filter((s) => s.folderId === UNCATEGORIZED_ID).map((s) => sessionTrashItem(t, s))
+  return {
+    folders: t.folders.filter((f) => f.id === UNCATEGORIZED_ID),
+    sessions: [],
+    trash: [...items, ...loose, ...t.trash]
+  }
+}
+
 /** 把会话移入回收站 */
 export function trashSession(id: string): void {
   const meta = get().tree.sessions.find((s) => s.id === id)
   if (!meta) return
   retireSession(id)
   updateTree((t) => {
-    const m = t.sessions.find((s) => s.id === id) ?? meta
-    const item: TrashItem = {
-      id: newId(),
-      kind: 'session',
-      name: m.title,
-      deletedAt: Date.now(),
-      ancestors: ancestorChain(t, m.folderId),
-      folders: [],
-      sessions: [m]
-    }
+    const item = sessionTrashItem(t, t.sessions.find((s) => s.id === id) ?? meta)
     return { ...t, sessions: t.sessions.filter((s) => s.id !== id), trash: [item, ...t.trash] }
   })
   showToast(`已将「${meta.title}」移到回收站`)
@@ -809,23 +917,11 @@ export function trashFolder(id: string): void {
   if (!folder) return
   const ids = descendantFolderIds(get().tree, id)
   for (const s of get().tree.sessions.filter((x) => ids.has(x.folderId))) retireSession(s.id)
-  updateTree((t) => {
-    const item: TrashItem = {
-      id: newId(),
-      kind: 'folder',
-      name: folder.name,
-      deletedAt: Date.now(),
-      ancestors: ancestorChain(t, folder.parentId),
-      folders: [folder, ...t.folders.filter((f) => ids.has(f.id) && f.id !== id)],
-      sessions: t.sessions.filter((s) => ids.has(s.folderId))
-    }
-    return {
-      ...t,
-      folders: t.folders.filter((f) => !ids.has(f.id)),
-      sessions: t.sessions.filter((s) => !ids.has(s.folderId)),
-      trash: [item, ...t.trash]
-    }
-  })
+  updateTree((t) => ({
+    folders: t.folders.filter((f) => !ids.has(f.id)),
+    sessions: t.sessions.filter((s) => !ids.has(s.folderId)),
+    trash: [folderTrashItem(t, folder), ...t.trash]
+  }))
   showToast(`已将文件夹「${folder.name}」移到回收站`)
 }
 
