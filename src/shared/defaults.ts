@@ -85,8 +85,6 @@ export function newSessionParams(s: Settings, exists: (id: string) => boolean = 
   return { ...base, systemPromptId: s.systemPrompts.some((p) => p.id === promptId) ? promptId : null }
 }
 
-export const DEFAULT_PLANTUML_SERVER = 'https://www.plantuml.com/plantuml'
-
 /** 生成会话名的默认系统提示词 */
 export const DEFAULT_TITLE_PROMPT =
   '你是会话命名助手。用户会给出一段对话中依次提出的问题，请为这段对话起一个简洁、准确的标题，' +
@@ -101,7 +99,6 @@ export const defaultSettings = (): Settings => ({
   defaultPromptId: null,
   appearance: { theme: 'system', fontSize: 14 },
   titleGen: { providerId: '', model: '', prompt: DEFAULT_TITLE_PROMPT },
-  diagrams: { plantumlOnline: true, plantumlServer: DEFAULT_PLANTUML_SERVER },
   trash: { retention: '3m' },
   ui: {
     openTabs: [],
@@ -155,10 +152,11 @@ export function normalizeParams(saved: unknown): ChatParams {
  * 旧版本的新会话默认值改为 lastParams 和 defaultPromptId。导入旧备份时也会经过这里。
  *  - 0.4.0 及更早：defaultParams（模型、系统提示词和调用参数）
  *  - 0.5.0：newSession（模型、系统提示词），调用参数在各厂商的 params 中
+ * 1.23.1 及更早的 diagrams（PlantUML 服务器）不再使用，去掉。
  */
 function upgradeSettings(saved: unknown): unknown {
   if (!isPlainObject(saved)) return saved
-  const { defaultParams: v4, newSession: v5, ...rest } = saved
+  const { defaultParams: v4, newSession: v5, diagrams: _diagrams, ...rest } = saved
   const old = isPlainObject(v5) ? v5 : v4
   if (rest.lastParams || !isPlainObject(old)) return rest
   const { systemPromptId, ...model } = old

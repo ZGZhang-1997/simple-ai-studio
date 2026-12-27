@@ -1,5 +1,4 @@
-// 后台线程：把图表代码渲染成 SVG（Graphviz、D2、Typst、TikZ/PGFPlots、Asymptote），不阻塞主进程
-import { execFile } from 'node:child_process'
+// 后台线程：把图表代码渲染成 SVG（Graphviz、D2、Typst、TikZ/PGFPlots），不阻塞主进程
 import { existsSync, mkdirSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -115,7 +114,7 @@ export function prepareTex(code: string, pgfplots: boolean): TexInput {
   }
   if (pgfplots || /\\begin\{(axis|semilogxaxis|semilogyaxis|loglogaxis|polaraxis)\}/.test(body)) {
     texPackages.pgfplots ??= ''
-    if (!/\\pgfplotsset\{[^}]*compat/.test(preamble.join('\n'))) preamble.unshift('\\pgfplotsset{compat=1.16}')
+    if (!/\\pgfplotsset\{[^}]*compat/.test(preamble.join('\n'))) preamble.unshift('\\pgfplotsset{compat=1.18}')
   }
   return { body, texPackages, tikzLibraries: [...new Set(libraries)].join(','), addToPreamble: preamble.join('\n') }
 }
@@ -144,6 +143,7 @@ async function tikz(code: string, pgfplots: boolean): Promise<RenderResult> {
   type Tex2Svg = typeof import('node-tikzjax').default
   const m = (await import('node-tikzjax')) as unknown as { default: Tex2Svg | { default: Tex2Svg } }
   const tex2svg = typeof m.default === 'function' ? m.default : m.default.default
+  await (await import('./pgfplots')).loadTex()
   const input = prepareTex(code, pgfplots)
   // TeX 的日志通过 console.log 输出，出错时从中找出错误信息
   const log: string[] = []
@@ -167,46 +167,6 @@ async function tikz(code: string, pgfplots: boolean): Promise<RenderResult> {
   }
 }
 
-// ---------- Asymptote（需要本机安装） ----------
-function findAsy(): string {
-  for (const dir of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)']]) {
-    const p = dir && join(dir, 'Asymptote', 'asy.exe')
-    if (p && existsSync(p)) return p
-  }
-  return 'asy'
-}
-
-async function asymptote(code: string): Promise<RenderResult> {
-  const dir = await fs.mkdtemp(join(tmpdir(), 'sas-asy-'))
-  try {
-    await fs.writeFile(join(dir, 'in.asy'), code)
-    const run = (): Promise<string> =>
-      new Promise((resolve, reject) => {
-        execFile(
-          findAsy(),
-          ['-f', 'svg', '-noV', '-o', 'out', 'in.asy'],
-          { cwd: dir, timeout: 30_000, windowsHide: true },
-          (err, _out, stderr) => (err ? reject(Object.assign(err, { stderr })) : resolve(stderr))
-        )
-      })
-    try {
-      await run()
-    } catch (e) {
-      const err = e as NodeJS.ErrnoException & { stderr?: string; killed?: boolean }
-      if (err.code === 'ENOENT') {
-        return { ok: false, error: '没有找到 Asymptote。安装 Asymptote（以及 LaTeX 和 dvisvgm）并加入 PATH 后即可渲染。' }
-      }
-      if (err.killed) return { ok: false, error: 'Asymptote 运行超时（30 秒）' }
-      return { ok: false, error: (err.stderr || message(e)).trim() }
-    }
-    const out = join(dir, 'out.svg')
-    if (!existsSync(out)) return { ok: false, error: 'Asymptote 没有生成图片' }
-    return { ok: true, svg: await fs.readFile(out, 'utf8') }
-  } finally {
-    void fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
-  }
-}
-
 async function run(job: RenderJob): Promise<RenderResult> {
   try {
     switch (job.kind) {
@@ -219,8 +179,6 @@ async function run(job: RenderJob): Promise<RenderResult> {
       case 'tikz':
       case 'pgfplots':
         return await tikz(job.code, job.kind === 'pgfplots')
-      case 'asymptote':
-        return await asymptote(job.code)
     }
   } catch (e) {
     return { ok: false, error: message(e) }

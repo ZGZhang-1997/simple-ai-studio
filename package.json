@@ -1,7 +1,7 @@
 {
   "name": "simple-ai-studio",
   "productName": "Simple AI Studio",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "description": "简洁、轻量的大模型聊天桌面程序",
   "main": "./out/main/index.js",
   "author": "Simple AI Studio",
@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@plantuml/core": "1.2026.10",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -42,10 +43,9 @@
     "zustand": "^5.1.0"
   },
   "dependencies": {
-    "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
+    "@myriaddreamin/typst-ts-node-compiler": "0.8.0-rc4",
     "@terrastruct/d2": "^0.3.0",
     "@viz-js/viz": "^3.31.0",
-    "node-tikzjax": "^1.0.5",
-    "plantuml-encoder": "^1.4.0"
+    "node-tikzjax": "^1.0.5"
   }
 }

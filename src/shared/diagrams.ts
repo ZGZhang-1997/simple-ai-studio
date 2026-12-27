@@ -1,19 +1,9 @@
 /** 回复中可以渲染的代码块 */
 export type DiagramKind =
-  | 'mermaid'
-  | 'plantuml'
-  | 'graphviz'
-  | 'd2'
-  | 'svg'
-  | 'html'
-  | 'vegalite'
-  | 'tikz'
-  | 'pgfplots'
-  | 'asymptote'
-  | 'typst'
+  'mermaid' | 'plantuml' | 'graphviz' | 'd2' | 'svg' | 'html' | 'vegalite' | 'tikz' | 'pgfplots' | 'typst'
 
-/** 在主进程（后台线程或在线服务）渲染的种类；其余在界面中渲染 */
-export type MainDiagramKind = Extract<DiagramKind, 'plantuml' | 'graphviz' | 'd2' | 'tikz' | 'pgfplots' | 'asymptote' | 'typst'>
+/** 在主进程（后台线程或隐藏窗口）渲染的种类；其余在界面中渲染 */
+export type MainDiagramKind = Extract<DiagramKind, 'plantuml' | 'graphviz' | 'd2' | 'tikz' | 'pgfplots' | 'typst'>
 
 export const DIAGRAM_LABELS: Record<DiagramKind, string> = {
   mermaid: 'Mermaid',
@@ -25,7 +15,6 @@ export const DIAGRAM_LABELS: Record<DiagramKind, string> = {
   vegalite: 'Vega-Lite',
   tikz: 'TikZ',
   pgfplots: 'PGFPlots',
-  asymptote: 'Asymptote',
   typst: 'Typst'
 }
 
@@ -49,8 +38,6 @@ const BY_LANG: Record<string, DiagramKind> = {
   vl: 'vegalite',
   tikz: 'tikz',
   pgfplots: 'pgfplots',
-  asymptote: 'asymptote',
-  asy: 'asymptote',
   typst: 'typst',
   typ: 'typst'
 }

@@ -309,12 +309,6 @@ export interface Settings {
   appearance: { theme: ThemeMode; fontSize: number }
   /** 用大模型生成会话名：模型（providerId 为空时用该会话的模型）和系统提示词 */
   titleGen: { providerId: string; model: string; prompt: string }
-  /** 回复中的图表渲染 */
-  diagrams: {
-    /** PlantUML 无法离线渲染，开启后发送到 plantumlServer 生成图片 */
-    plantumlOnline: boolean
-    plantumlServer: string
-  }
   trash: { retention: TrashRetention }
   ui: {
     openTabs: string[]
@@ -436,7 +430,7 @@ export interface Api {
   pickImportZip(): Promise<{ name: string; files: Record<string, string> } | null>
   openExternal(url: string): Promise<void>
   /** 在主进程渲染图表（后台线程或在线服务） */
-  renderDiagram(kind: MainDiagramKind, code: string, plantumlServer: string): Promise<RenderResult>
+  renderDiagram(kind: MainDiagramKind, code: string): Promise<RenderResult>
   /** 生成 HTML 预览的地址（sas-preview://，在沙箱中运行） */
   htmlPreview(html: string): Promise<string>
   /** 获取在线数据（图表引用的数据文件） */

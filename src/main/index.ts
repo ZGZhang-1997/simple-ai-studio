@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { destroyAuxWindow, getMainWindow, setupAuxWindow } from './auxWindow'
 import { applyProxy, registerIpc, titleBarOverlay } from './ipc'
 import { handlePreviewProtocol, PREVIEW_SCHEME, registerPreviewScheme } from './render'
+import { destroyPlantuml } from './render/plantuml'
 import { setupPaths } from './paths'
 import { setupMacMenu } from './macMenu'
 import { finishPreviousUpdate } from './updater'
@@ -78,6 +79,8 @@ async function createWindow(): Promise<void> {
     win.removeMenu()
   }
   setupAuxWindow(win)
+  // 隐藏的渲染窗口随主窗口关闭，否则程序不会退出
+  win.on('closed', destroyPlantuml)
   // 全屏时 macOS 隐藏红黄绿按钮，页面不再为它们让出位置
   win.on('enter-full-screen', () => win.webContents.send('win:fullscreen', true))
   win.on('leave-full-screen', () => win.webContents.send('win:fullscreen', false))

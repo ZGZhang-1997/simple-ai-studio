@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Worker } from 'node:worker_threads'
-import { net, protocol } from 'electron'
-import plantumlEncoder from 'plantuml-encoder'
+import { protocol } from 'electron'
 import type { MainDiagramKind, RenderResult } from '@shared/diagrams'
+import { renderPlantuml } from './plantuml'
 import createWorker from './worker?nodeWorker'
 import type { RenderJob } from './worker'
 
@@ -59,33 +59,9 @@ function renderInWorker(kind: RenderJob['kind'], code: string): Promise<RenderRe
   })
 }
 
-// ---------- PlantUML（在线服务） ----------
-async function plantuml(code: string, server: string): Promise<RenderResult> {
-  const base = server.trim().replace(/\/+$/, '')
-  if (!/^https?:\/\//i.test(base)) return { ok: false, error: 'PlantUML 服务器地址无效' }
-  const signal = AbortSignal.timeout(20_000)
-  const encoded = plantumlEncoder.encode(code)
-  // 代码很长时 URL 会超出限制（官方服务器约 8000 字符），改用 POST（自己部署的 PlantUML Server 支持）
-  const long = encoded.length > 7000
-  const res = long
-    ? await net.fetch(`${base}/svg`, { method: 'POST', body: code, headers: { 'Content-Type': 'text/plain' }, signal })
-    : await net.fetch(`${base}/svg/${encoded}`, { signal })
-  const diagramError = res.headers.get('x-plantuml-diagram-error')
-  if (diagramError) {
-    const line = res.headers.get('x-plantuml-diagram-error-line')
-    return { ok: false, error: line ? `第 ${line} 行：${diagramError}` : diagramError }
-  }
-  const svg = res.ok ? await res.text() : ''
-  if (!/<svg[\s>]/.test(svg)) {
-    if (long) return { ok: false, error: '图表代码太长，PlantUML 服务器无法处理。可以在设置中改用自己部署的 PlantUML Server。' }
-    return { ok: false, error: res.ok ? 'PlantUML 服务器没有返回图片' : `PlantUML 服务器返回 ${res.status}` }
-  }
-  return { ok: true, svg }
-}
-
-export async function renderDiagram(kind: MainDiagramKind, code: string, plantumlServer: string): Promise<RenderResult> {
+export async function renderDiagram(kind: MainDiagramKind, code: string): Promise<RenderResult> {
   try {
-    if (kind === 'plantuml') return await plantuml(code, plantumlServer)
+    if (kind === 'plantuml') return await renderPlantuml(code)
     return await renderInWorker(kind, code)
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }

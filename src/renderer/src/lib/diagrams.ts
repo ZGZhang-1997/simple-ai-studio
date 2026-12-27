@@ -1,5 +1,4 @@
 import type { DiagramKind, RenderResult } from '@shared/diagrams'
-import { useApp } from '../store/appStore'
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -89,8 +88,7 @@ const cache = new Map<string, Promise<RenderResult>>()
 /** 已完成的渲染结果，重新显示时直接使用，避免闪烁 */
 const resolved = new Map<string, RenderResult>()
 
-const cacheKey = (kind: DiagramKind, code: string): string =>
-  `${kind}\n${kind === 'plantuml' ? JSON.stringify(useApp.getState().settings.diagrams) : ''}\n${code}`
+const cacheKey = (kind: DiagramKind, code: string): string => `${kind}\n${code}`
 
 export const peekDiagram = (kind: DiagramKind, code: string): RenderResult | null =>
   resolved.get(cacheKey(kind, code)) ?? null
@@ -105,13 +103,8 @@ async function renderUncached(kind: DiagramKind, code: string): Promise<RenderRe
       return { ok: true, svg: code.trim() }
     case 'html':
       return { ok: false, error: 'HTML 使用预览框显示' }
-    case 'plantuml': {
-      const { plantumlOnline, plantumlServer } = useApp.getState().settings.diagrams
-      if (!plantumlOnline) return { ok: false, error: 'PlantUML 在线渲染已关闭（设置 → 外观 → 图表渲染）' }
-      return window.api.renderDiagram(kind, code, plantumlServer)
-    }
     default:
-      return window.api.renderDiagram(kind, code, '')
+      return window.api.renderDiagram(kind, code)
   }
 }
 

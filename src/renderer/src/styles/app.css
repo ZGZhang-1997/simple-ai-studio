@@ -2246,17 +2246,6 @@ span.pick-toggle {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-/* 标题后的说明图标：悬停显示说明 */
-.info-tip {
-  display: inline-flex;
-  vertical-align: -0.12em;
-  margin-left: 0.35rem;
-  color: var(--text-3);
-  cursor: help;
-}
-.info-tip:hover {
-  color: var(--text-2);
-}
 .card-title {
   font-weight: 600;
 }

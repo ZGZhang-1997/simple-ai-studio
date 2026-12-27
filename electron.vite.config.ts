@@ -12,6 +12,8 @@ export default defineConfig({
     resolve: { alias: { '@shared': resolve('src/shared') } }
   },
   renderer: {
+    // plantuml.html：PlantUML 引擎所在的隐藏页面
+    build: { rollupOptions: { input: [resolve('src/renderer/index.html'), resolve('src/renderer/plantuml.html')] } },
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src'),

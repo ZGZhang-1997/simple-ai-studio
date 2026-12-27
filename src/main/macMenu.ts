@@ -1,11 +1,12 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import type { AppMenuCommand } from '../shared/platform'
+import { getMainWindow } from './auxWindow'
 import { IS_MAC } from './platform'
 
 const APP_NAME = 'Simple AI Studio'
 
 const sendToPage = (cmd: AppMenuCommand): void => {
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const win = BrowserWindow.getFocusedWindow() ?? getMainWindow()
   win?.webContents.send('app:menu', cmd)
 }
 

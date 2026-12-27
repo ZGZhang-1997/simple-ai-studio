@@ -118,14 +118,16 @@ async function run(arch, port) {
     check(`${arch}: ⌘+Enter`, (await ev(`document.querySelector('.send-btn')?.textContent`)) === '⌘+Enter')
     // 图表引擎
     const diagrams = {
-      typst: '#set page(width: auto, height: auto, margin: 4pt)\n$ x^2 + y^2 = z^2 $',
+      typst: '#assert(sys.version >= version(0, 15, 0))\n$ x^2 + y^2 = z^2 $',
+      plantuml: '@startuml\nclass A\nclass B\nA --> B\n@enduml',
       graphviz: 'digraph { a -> b }',
       d2: 'a -> b',
-      tikz: String.raw`\begin{tikzpicture}\draw (0,0) -- (1,1);\end{tikzpicture}`
+      tikz: String.raw`\begin{tikzpicture}\draw (0,0) -- (1,1);\end{tikzpicture}`,
+      pgfplots: String.raw`\pgfplotsset{compat=1.18}\begin{tikzpicture}\begin{axis}\addplot{x};\end{axis}\end{tikzpicture}`
     }
     for (const [kind, code] of Object.entries(diagrams)) {
       const r = await ev(
-        `window.api.renderDiagram(${JSON.stringify(kind)}, ${JSON.stringify(code)}, '').then(r=>JSON.stringify({ok:r.ok,err:r.ok?'':r.error,len:(r.svg||'').length}))`
+        `window.api.renderDiagram(${JSON.stringify(kind)}, ${JSON.stringify(code)}).then(r=>JSON.stringify({ok:r.ok,err:r.ok?'':r.error,len:(r.svg||'').length}))`
       )
       const res = JSON.parse(r ?? '{}')
       check(`${arch}: 图表 ${kind}`, res.ok && res.len > 100, r)

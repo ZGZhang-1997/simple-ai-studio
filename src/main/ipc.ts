@@ -125,9 +125,7 @@ export function registerIpc(): void {
     return testNetwork()
   })
 
-  ipcMain.handle('render:diagram', (_e, kind: MainDiagramKind, code: string, plantumlServer: string) =>
-    renderDiagram(kind, code, plantumlServer)
-  )
+  ipcMain.handle('render:diagram', (_e, kind: MainDiagramKind, code: string) => renderDiagram(kind, code))
   ipcMain.handle('render:htmlPreview', (_e, html: string) => createPreview(html))
 
   // 图表（Vega-Lite）引用的在线数据：经主进程获取，使用程序的代理设置

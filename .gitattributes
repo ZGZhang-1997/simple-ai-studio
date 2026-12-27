@@ -1,0 +1,3 @@
+# 第三方文件保持原样，不转换换行符
+src/main/render/pgfplots/* -text
+src/renderer/src/plantuml/c4.min.js -text
