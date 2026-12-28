@@ -102,7 +102,7 @@
   --bg-tabbar: #121315;
   --border: #2d2f33;
   --border-strong: #3c3f45;
-  --text: #e6e7ea;
+  --text: #d3d5d9;
   --text-2: #a9acb2;
   --text-3: #7b7f86;
   --accent: #8ab4f8;
@@ -129,7 +129,7 @@
   --folder-4: #b05cd1;
   --folder-5: #a2ad25;
   --folder-6: #9a9a9a;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e6e7ea' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d3d5d9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
 }
 
 * {

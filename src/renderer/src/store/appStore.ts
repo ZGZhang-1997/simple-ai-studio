@@ -1191,6 +1191,17 @@ export function toggleTurn(sessionId: string, turnId: string): void {
   })
 }
 
+/** 只展开这一轮，其余全部收起 */
+export function showOnlyTurn(sessionId: string, turnId: string): void {
+  set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turnId]: true } } }))
+}
+
+/** 修改某一轮回复的原始文本；之后的对话作为上下文传入的也是修改后的 */
+export function setReplyText(sessionId: string, turnId: string, text: string): void {
+  patchTurn(sessionId, turnId, (m) => ({ ...m, text }))
+  saveSessionSoon(sessionId)
+}
+
 /** 显示或隐藏本会话展开轮次左侧的目录 */
 export function setSessionToc(sessionId: string, show: boolean): void {
   updateSession(sessionId, (s) => {
@@ -1570,7 +1581,7 @@ export async function sendMessage(sessionId: string, text: string, pending: Pend
   }
   updateSession(sessionId, (x) => ({ ...x, turns: [...x.turns, turn] }))
   // 新一轮开始：之前的轮次全部收起，只展开当前轮
-  set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turn.id]: true } } }))
+  showOnlyTurn(sessionId, turn.id)
 
   // 会话名保持「新会话」，不用提问自动命名
   touchMeta(sessionId, { updatedAt: now })
@@ -1604,7 +1615,7 @@ export async function regenerate(sessionId: string, turnId: string, text?: strin
     }))
   }
   patchTurn(sessionId, turnId, () => ({ text: '', modelId: s.params.model, status: 'streaming' }))
-  set((st) => ({ expanded: { ...st.expanded, [sessionId]: { [turnId]: true } } }))
+  showOnlyTurn(sessionId, turnId)
   touchMeta(sessionId, { updatedAt: Date.now() })
   startStream(sessionId, turnId)
 }

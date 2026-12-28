@@ -1,21 +1,24 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Brain,
   ChevronDown,
   ChevronUp,
+  Eye,
   Globe,
   Link2,
   Link2Off,
   Paperclip,
+  PenLine,
   Play,
   RotateCcw,
   Trash2,
   X
 } from 'lucide-react'
 import type { Turn } from '@shared/types'
-import { deleteTurn, regenerate, setTurnExcluded, toggleAuxTurn, toggleTurn } from '../../store/appStore'
+import { deleteTurn, regenerate, setReplyText, setTurnExcluded, toggleAuxTurn, toggleTurn } from '../../store/appStore'
 import { alertDialog, confirmDialog, useUi } from '../../store/uiStore'
+import { promptLabel } from '../../lib/turns'
 import FileChip from './FileChip'
 import Markdown from './Markdown'
 import ReplyImage from './ReplyImage'
@@ -81,6 +84,38 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
   }, [draft])
   const streaming = model.status === 'streaming'
   const excluded = !!turn.excluded
+
+  /** 正文处显示的是原始文本的编辑框；收起后再展开、重新生成后恢复为渲染后的显示 */
+  const [raw, setRaw] = useState(false)
+  const rawRef = useRef<HTMLTextAreaElement>(null)
+  /** 切换前，停在顶部的提问的下边缘在正文中的位置（比例），切换后滚动到同样的位置；正文开头可见时不滚动 */
+  const rawAt = useRef<number | null>(null)
+  useEffect(() => {
+    if (!expanded || streaming) setRaw(false)
+  }, [expanded, streaming])
+  const replyBox = (): { box: DOMRect; line: number; scroll: HTMLElement } | null => {
+    const el = rawRef.current ?? bodyRef.current
+    const prompt = el?.closest('.turn')?.querySelector('.user-sticky')
+    const scroll = el?.closest<HTMLElement>('.chat-scroll')
+    if (!el || !prompt || !scroll) return null
+    return { box: el.getBoundingClientRect(), line: prompt.getBoundingClientRect().bottom, scroll }
+  }
+  const switchRaw = (): void => {
+    const r = replyBox()
+    rawAt.current = r && r.box.top < r.line && r.box.height ? (r.line - r.box.top) / r.box.height : null
+    setRaw(!raw)
+  }
+  useLayoutEffect(() => {
+    const at = rawAt.current
+    rawAt.current = null
+    if (at === null) return
+    // 显示之前再调整：左侧的目录这时才加上，正文的宽度和高度随之改变
+    const raf = requestAnimationFrame(() => {
+      const r = replyBox()
+      if (r) r.scroll.scrollTop += r.box.top + at * r.box.height - r.line
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [raw])
   const tag = excluded && (
     <span className="excluded-tag" title="这一轮不会作为上下文传给模型，只作记录">
       不作为上下文
@@ -98,7 +133,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
         onClick={(e) => e.detail <= 1 && toggle()}
       >
         {tag}
-        <div className="collapsed-text">{user.text.trim() ? user.text : user.files?.map((f) => f.name).join('、')}</div>
+        <div className="collapsed-text">{promptLabel(turn)}</div>
         {!!user.files?.length && (
           <span className="collapsed-files" title={user.files.map((f) => f.name).join('\n')}>
             <Paperclip size="0.9em" />
@@ -216,6 +251,16 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
                 <span>重新生成</span>
               </button>
             )}
+            {!auxOf && !streaming && (raw || model.text || model.status !== 'error') && (
+              <button
+                className="mini-btn"
+                title={raw ? '显示渲染后的回复' : '编辑模型返回的原始文本，修改自动保存'}
+                onClick={switchRaw}
+              >
+                {raw ? <Eye size="1em" /> : <PenLine size="1em" />}
+                <span>{raw ? '查看渲染文本' : '编辑原始文本'}</span>
+              </button>
+            )}
             {!auxOf && !streaming && (
               <button
                 className="mini-btn"
@@ -262,7 +307,17 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
             </details>
           )}
 
-          {model.text ? (
+          {raw ? (
+            <textarea
+              ref={rawRef}
+              className="raw-edit"
+              aria-label="回复的原始文本"
+              // 编辑框中的换行总是 \n，须与之一致，否则光标会跳到末尾
+              value={model.text.replace(/\r\n?/g, '\n')}
+              onChange={(e) => setReplyText(sessionId, turn.id, e.target.value)}
+              spellCheck={false}
+            />
+          ) : model.text ? (
             <div className="reply-body" ref={bodyRef}>
               <Markdown text={model.text} streaming={streaming} />
             </div>
@@ -309,7 +364,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
           {usageText && <div className="usage">token数： {usageText}</div>}
         </div>
         {/* 放在正文之后，读取标题时正文的 ref 已经挂上；由样式排到左侧 */}
-        {showToc && <ReplyToc bodyRef={bodyRef} text={model.text} />}
+        {showToc && !raw && <ReplyToc bodyRef={bodyRef} text={model.text} />}
       </div>
     </div>
   )

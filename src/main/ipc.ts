@@ -43,7 +43,7 @@ export async function applyProxy(settings: Pick<Settings, 'proxy'>): Promise<voi
 export function titleBarOverlay(fontSize: number, dark: boolean): Electron.TitleBarOverlayOptions {
   return {
     color: '#00000000',
-    symbolColor: dark ? '#e6e7ea' : '#1f2023',
+    symbolColor: dark ? '#d3d5d9' : '#1f2023',
     height: Math.round(TAB_BAR_REM * fontSize) - 1
   }
 }

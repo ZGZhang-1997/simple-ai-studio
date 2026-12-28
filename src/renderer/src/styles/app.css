@@ -894,6 +894,7 @@ body.dragging * {
   padding: 0 1rem;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  container: chat-toolbar / inline-size;
 }
 .chat-title {
   font-weight: 600;
@@ -906,6 +907,12 @@ body.dragging * {
   font-size: 0.8rem;
   color: var(--text-3);
   white-space: nowrap;
+}
+/* 会话区较窄时不显示轮数，把位置留给会话名 */
+@container chat-toolbar (max-width: 36rem) {
+  .chat-count {
+    display: none;
+  }
 }
 /* 左右两组从 0 起平分剩余宽度（内容放不下时按内容宽），中间的会话名因此居中 */
 .chat-toolbar-side {
@@ -922,8 +929,8 @@ body.dragging * {
   flex-shrink: 0;
   white-space: nowrap;
 }
-/* 会话名连同右侧的笔形按钮整体居中（以文字中点为基准，名字长短不影响）：
-   右侧留出笔形按钮的位置（与会话名之间再空约半个字），左侧留出较小的空白，使文字向左偏移约半个图标宽 */
+/* 会话名连同左侧的「对话目录」和右侧的两个按钮整体居中（名字长短不影响）：
+   两侧留出这些按钮的位置，与会话名之间再空约半个字 */
 .chat-toolbar-center {
   flex: 0 1 auto;
   min-width: 0;
@@ -931,7 +938,7 @@ body.dragging * {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 3.7rem 0 0.95rem;
+  padding: 0 3.7rem 0 3rem;
 }
 .chat-toolbar-center.renaming {
   flex: 0 1 20rem;
@@ -962,6 +969,92 @@ body.dragging * {
 }
 .chat-toolbar .chat-name-ai-btn:has(.spin):disabled {
   opacity: 1;
+  color: var(--accent);
+}
+/* 会话名左侧：对话目录。不用 transform 居中，否则列表不能按窗口定位 */
+.prompt-toc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  height: 1.6rem;
+  margin: auto 0;
+}
+.prompt-toc-btn {
+  width: 2.5rem;
+  height: 100%;
+  color: var(--accent);
+}
+.prompt-toc-btn:hover:not(:disabled),
+.prompt-toc-btn[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* 悬停背景到四边的距离相等：滚动条的宽度等于内边距，始终占着左边的内边距 */
+.prompt-toc-list {
+  --menu-pad: round(0.3rem, var(--dp));
+  position: fixed;
+  z-index: 100;
+  direction: rtl;
+  width: max-content;
+  min-width: 14rem;
+  max-width: min(34rem, calc(100vw - 8px));
+  max-height: round(down, 60vh, var(--dp));
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--menu-pad) var(--menu-pad) var(--menu-pad) 0;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  /* 与悬停背景的圆角同心 */
+  border-radius: calc(var(--radius-sm) + var(--menu-pad) + var(--line));
+  box-shadow: var(--shadow);
+}
+.prompt-toc-list::-webkit-scrollbar {
+  width: var(--menu-pad);
+}
+/* 上下避开列表的圆角 */
+.prompt-toc-list::-webkit-scrollbar-track {
+  margin: var(--radius) 0;
+}
+.prompt-toc-list::-webkit-scrollbar-thumb,
+.prompt-toc-list::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+  border: none;
+  border-radius: 0.125rem;
+}
+.prompt-toc-item {
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  height: round(1.95rem, var(--dp));
+  padding: 0 0.7rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.prompt-toc-item:hover {
+  background: var(--bg-active);
+}
+.prompt-toc-no {
+  flex-shrink: 0;
+  color: var(--text-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.prompt-toc-text {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 正在看的一轮 */
+.prompt-toc-item.active,
+.prompt-toc-item.active .prompt-toc-no {
   color: var(--accent);
 }
 .rename-input.chat-rename {
@@ -1205,6 +1298,29 @@ body.dragging * {
 .model-msg {
   padding-top: 0.5rem;
 }
+/* 编辑回复的原始文本：随内容增高，文字的左边与渲染后的正文对齐，到左、上边框的距离相同 */
+.raw-edit {
+  display: block;
+  width: calc(100% + 1.4rem);
+  min-height: 16rem;
+  margin: 0 -0.7rem;
+  padding: calc(0.7rem - 0.35em - 1px) calc(0.7rem - 1px);
+  field-sizing: content;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  resize: none;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* 打字和移动光标时，光标不被停在顶部的提问和浮在下方的发送框挡住 */
+.chat-scroll:has(.raw-edit) {
+  scroll-padding: 6rem 0 calc(var(--composer-h, 0px) + 1rem);
+}
 /* 回复与左侧目录；对话区较窄时不显示目录 */
 .model-wrap {
   display: flex;
@@ -1294,13 +1410,19 @@ body.resizing .toc-resizer.active {
   align-items: flex-start;
   gap: 0.6rem;
 }
+/* 会话区较窄、一行放不下时，按钮整个换到下一行，靠右排列 */
 .user-foot {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.15rem;
   /* 提问一行时，下面的按钮的上边缘到「收起」的下边缘为 --btn-edge */
   margin-top: var(--btn-edge);
   min-height: 1.65rem;
+}
+.user-foot > * {
+  white-space: nowrap;
 }
 .msg-time {
   font-size: 0.8rem;

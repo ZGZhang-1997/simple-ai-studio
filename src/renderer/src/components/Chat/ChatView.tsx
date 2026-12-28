@@ -20,6 +20,7 @@ import {
   beginAuxWindowDrag,
   setAuxRatio,
   setSessionToc,
+  showOnlyTurn,
   suggestTitle,
   useApp
 } from '../../store/appStore'
@@ -29,6 +30,7 @@ import { openSelectionMenu } from '../common/selectionMenu'
 import RenameInput from '../common/RenameInput'
 import { beginDrag, trackMouse } from '../../lib/drag'
 import AuxPane from './AuxPane'
+import PromptToc from './PromptToc'
 import TurnItem from './TurnItem'
 import Composer from './Composer'
 
@@ -60,6 +62,25 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const innerRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const lastCount = useRef(0)
+  /** 从「对话目录」跳到的一轮：图表等陆续显示使内容变高时，保持它的提问在顶部，直到用户自己操作 */
+  const held = useRef<string | null>(null)
+
+  /** 把跳到的一轮滚动到顶部（上方留出两轮之间的空隙）；没有时返回 false */
+  const scrollToHeld = (): boolean => {
+    const el = scrollRef.current
+    const turn = held.current && el?.querySelector(`[data-turn="${CSS.escape(held.current)}"]`)
+    if (!el || !turn || !innerRef.current) return false
+    const gap = parseFloat(getComputedStyle(innerRef.current).rowGap)
+    el.scrollTop += turn.getBoundingClientRect().top - el.getBoundingClientRect().top - gap
+    return true
+  }
+
+  /** 内容或高度变化后调整滚动位置：原本停在底部的保持在底部（编辑原始文本时除外） */
+  const follow = (): void => {
+    const el = scrollRef.current
+    if (!el || scrollToHeld()) return
+    if (stick.current && !el.querySelector('.raw-edit')) el.scrollTop = el.scrollHeight
+  }
 
   // 打开会话时滚动到底部
   useLayoutEffect(() => {
@@ -74,9 +95,12 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     const el = scrollRef.current
     if (!el || !session) return
     const n = session.turns.length
-    if (n > lastCount.current) stick.current = true
+    if (n > lastCount.current) {
+      stick.current = true
+      held.current = null
+    }
     lastCount.current = n
-    if (stick.current) el.scrollTop = el.scrollHeight
+    follow()
   }, [session])
 
   useEffect(() => {
@@ -111,14 +135,20 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
       stick.current = dragAtBottom || gap() < STICK_GAP
       if (stick.current) el.scrollTop = el.scrollHeight
     }
+    const release = (): void => {
+      held.current = null
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('mousedown', onDown)
     window.addEventListener('mouseup', onUp)
+    el.addEventListener('wheel', release, { passive: true })
+    el.addEventListener('mousedown', release)
+    window.addEventListener('keydown', release, true)
     // 拖动分割线、缩放窗口、图表渲染完成等使内容高度变化时：原本停在底部的保持在底部
     const ro = new ResizeObserver(() => {
       // 目录的最大高度按对话区高度计算
       rootRef.current?.style.setProperty('--chat-h', `${el.clientHeight}px`)
-      if (stick.current && !dragging) el.scrollTop = el.scrollHeight
+      if (!dragging) follow()
     })
     ro.observe(el)
     if (inner) ro.observe(inner)
@@ -128,13 +158,16 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     const cro = new ResizeObserver(() => {
       if (!root || !composer) return
       root.style.setProperty('--composer-h', `${composer.offsetHeight}px`)
-      if (stick.current && !dragging) el.scrollTop = el.scrollHeight
+      if (!dragging) follow()
     })
     if (composer) cro.observe(composer)
     return () => {
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('mousedown', onDown)
       window.removeEventListener('mouseup', onUp)
+      el.removeEventListener('wheel', release)
+      el.removeEventListener('mousedown', release)
+      window.removeEventListener('keydown', release, true)
       ro.disconnect()
       cro.disconnect()
     }
@@ -157,7 +190,8 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   // 展开或收起轮次不触发滚动事件，需重新判断是否停在底部
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_GAP
+    if (scrollToHeld()) stick.current = false
+    else if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_GAP
   }, [expanded])
 
   if (!session) return <div className="chat" ref={rootRef} />
@@ -170,6 +204,24 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
   const ratio = dragRatio ?? clampRatio(Number(aux?.ratio) || AUX_RATIO.default)
   /** 辅助窗口为小窗（独立的系统窗口，主会话区占满宽度） */
   const floating = !!aux && (!!aux.float || draggingOut)
+
+  /** 正在看的一轮：展开的轮次中，在对话区里露出最多的 */
+  const visibleTurn = (): string | null => {
+    const el = scrollRef.current
+    if (!el) return null
+    const box = el.getBoundingClientRect()
+    let most = 0
+    let id: string | null = null
+    for (const turn of el.querySelectorAll<HTMLElement>('.turn:not(.collapsed)')) {
+      const r = turn.getBoundingClientRect()
+      const height = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top)
+      if (height > most) {
+        most = height
+        id = turn.dataset.turn ?? null
+      }
+    }
+    return id
+  }
 
   /**
    * 拖动分屏辅助窗口的名字条：拖出后变为小窗（独立的系统窗口），随鼠标在整个屏幕上移动；
@@ -283,6 +335,14 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
               />
             ) : (
               <>
+                <PromptToc
+                  turns={turns}
+                  getCurrent={visibleTurn}
+                  onPick={(id) => {
+                    held.current = id
+                    showOnlyTurn(sessionId, id)
+                  }}
+                />
                 <span className="chat-title" title={title}>
                   {title}
                 </span>

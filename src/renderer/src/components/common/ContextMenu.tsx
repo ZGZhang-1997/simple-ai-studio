@@ -1,9 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { snap } from '../../lib/screenPixel'
 import { useUi, type MenuItem } from '../../store/uiStore'
-
-/** 取整到屏幕像素：否则悬停背景到菜单左右两边的距离可能相差一个像素 */
-const snap = (px: number, round = Math.round): number => round(px * window.devicePixelRatio) / window.devicePixelRatio
 
 /** 子菜单弹出位置：父菜单项的右侧，放不下时改到父菜单的左侧 */
 interface Anchor {

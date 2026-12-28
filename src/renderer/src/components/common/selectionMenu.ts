@@ -2,7 +2,7 @@ import { appendDraft } from '../../lib/drafts'
 import { AUX_WINDOW } from '../../store/appStore'
 import { showToast, useUi } from '../../store/uiStore'
 
-/** 选中文字后可以右键的地方：展开的提问、回复、会话名 */
+/** 选中文字后可以右键的地方：展开的提问、回复（包括编辑原始文本时）、会话名 */
 const AREAS = '.user-text, .model-msg, .chat-title'
 /** 行与行之间的空隙也算在选中的文字上（px） */
 const LINE_GAP = 5
@@ -49,33 +49,15 @@ function selectionText(sel: Selection, range: Range, math: Element[]): string {
   return text
 }
 
-/** 在选中的文字上点右键：「复制」「置于发送框」（mainId 为发送框所在的会话） */
-export function openSelectionMenu(e: React.MouseEvent, mainId: string): void {
-  if (!(e.target instanceof Element) || !e.target.closest(AREAS)) return
-  const sel = window.getSelection()
-  if (!sel?.rangeCount || sel.isCollapsed) return
-  const range = sel.getRangeAt(0)
-  if (!onRange(range, e.clientX, e.clientY)) return
-  const math = mathIn(range)
-  const raw = selectionText(sel, range, math)
-  const text = raw.replace(/\r\n/g, '\n')
-  const saved = sel.getRangeAt(0).cloneRange()
+const writeText = (text: string): Promise<void> =>
+  navigator.clipboard.writeText(text).catch(() => showToast('复制失败'))
+
+/** 菜单「复制」「置于发送框」（mainId 为发送框所在的会话） */
+function openMenu(e: React.MouseEvent, mainId: string, text: string, copy: () => void): void {
   if (!text.trim()) return
   e.preventDefault()
   useUi.getState().openMenu(e.clientX, e.clientY, [
-    {
-      label: '复制',
-      onClick: () => {
-        // 与 Ctrl+C 相同（带格式）；含公式时只复制文字，公式为 LaTeX 原文
-        const now = window.getSelection()
-        if (!math.length && now) {
-          now.removeAllRanges()
-          now.addRange(saved)
-          if (now.toString() === raw && document.execCommand('copy')) return
-        }
-        navigator.clipboard.writeText(text).catch(() => showToast('复制失败'))
-      }
-    },
+    { label: '复制', onClick: copy },
     {
       label: '置于发送框',
       onClick: () => {
@@ -85,4 +67,32 @@ export function openSelectionMenu(e: React.MouseEvent, mainId: string): void {
       }
     }
   ])
+}
+
+/** 在选中的文字上点右键时打开菜单 */
+export function openSelectionMenu(e: React.MouseEvent, mainId: string): void {
+  if (!(e.target instanceof Element) || !e.target.closest(AREAS)) return
+  if (e.target instanceof HTMLTextAreaElement) {
+    const { value, selectionStart, selectionEnd } = e.target
+    const text = value.slice(selectionStart, selectionEnd)
+    return openMenu(e, mainId, text, () => void writeText(text))
+  }
+  const sel = window.getSelection()
+  if (!sel?.rangeCount || sel.isCollapsed) return
+  const range = sel.getRangeAt(0)
+  if (!onRange(range, e.clientX, e.clientY)) return
+  const math = mathIn(range)
+  const raw = selectionText(sel, range, math)
+  const text = raw.replace(/\r\n/g, '\n')
+  const saved = sel.getRangeAt(0).cloneRange()
+  openMenu(e, mainId, text, () => {
+    // 与 Ctrl+C 相同（带格式）；含公式时只复制文字，公式为 LaTeX 原文
+    const now = window.getSelection()
+    if (!math.length && now) {
+      now.removeAllRanges()
+      now.addRange(saved)
+      if (now.toString() === raw && document.execCommand('copy')) return
+    }
+    void writeText(text)
+  })
 }
