@@ -8,6 +8,7 @@ import {
   compareEntries,
   createFolder,
   createSession,
+  duplicateSession,
   makeSessionPermanent,
   moveFolder,
   moveSession,
@@ -25,7 +26,7 @@ import {
   useApp,
   type TreeEntry
 } from '../../store/appStore'
-import { useUi, type MenuItem } from '../../store/uiStore'
+import { showToast, useUi, type MenuItem } from '../../store/uiStore'
 import RenameInput from '../common/RenameInput'
 
 type DragItem = { kind: 'session' | 'folder'; id: string }
@@ -195,10 +196,13 @@ async function openAndFocus(id: string): Promise<void> {
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer-input')?.focus())
 }
 
-const indentStyle = (depth: number): React.CSSProperties => ({ paddingLeft: `${0.5 + depth * 0.9}rem` })
-/** 行的缩进：子项的背景和选中框从上级层级线的右侧开始，内容位置与 indentStyle 相同 */
+/** 子项的背景和选中框从上级层级线的右侧开始（取整到屏幕像素，各层文字到背景左端的距离都一样） */
+const childStyle = (depth: number): React.CSSProperties => ({
+  marginLeft: `round(${depth * 0.9 + 0.2}rem, var(--dp))`
+})
+/** 文件夹行的缩进 */
 const rowStyle = (depth: number): React.CSSProperties =>
-  depth === 0 ? { paddingLeft: '0.5rem' } : { marginLeft: `${depth * 0.9 + 0.2}rem`, paddingLeft: '0.3rem' }
+  depth === 0 ? { paddingLeft: '0.5rem' } : { ...childStyle(depth), paddingLeft: '0.3rem' }
 /** 文件夹图标按层级着色（颜色在 theme.css 中按主题定义）：第一层至第五层各一种，第六层及更深统一为灰色 */
 const folderColor = (depth: number): React.CSSProperties => ({ color: `var(--folder-${Math.min(depth + 1, 6)})` })
 /** 层级线的位置：对齐文件夹行的箭头 */
@@ -241,6 +245,20 @@ function SessionNode({
     }
   )
 
+  /** 复制到原会话的下面；在「最近」栏中复制时那里看不到，另外提示 */
+  const duplicate = async (): Promise<void> => {
+    const id = await duplicateSession(meta.id)
+    if (!id) return
+    if (recent) {
+      const folder = tree.folders.find((f) => f.id === meta.folderId)?.name
+      showToast(`已复制到「${folder}」中原会话的下面`)
+    } else {
+      requestAnimationFrame(() =>
+        document.querySelector(`.session-row[data-session="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+      )
+    }
+  }
+
   const onMenu = (e: React.MouseEvent): void => {
     e.preventDefault()
     e.stopPropagation()
@@ -257,6 +275,7 @@ function SessionNode({
               (fid) => fid === meta.folderId
             )
           ]),
+      { label: '复制', onClick: () => void duplicate() },
       { separator: true },
       { label: '删除（移到回收站）', danger: true, onClick: () => trashSession(meta.id) }
     ])
@@ -265,7 +284,7 @@ function SessionNode({
   return (
     <div
       className={`tree-row session-row${active ? ' active' : ''}${selected ? ' selected' : ''}${zoneClass(zone)}`}
-      style={rowStyle(depth)}
+      style={childStyle(depth)}
       {...(recent
         ? { 'data-recent-session': meta.id }
         : {
@@ -293,7 +312,6 @@ function SessionNode({
       tabIndex={0}
       title={meta.title}
     >
-      <span className="tree-chevron" />
       {renaming ? (
         <RenameInput
           initial={meta.title}
@@ -450,7 +468,7 @@ function FolderNode({
             )
           )}
           {kids.length === 0 && (
-            <div className="tree-empty" style={indentStyle(depth + 2)}>
+            <div className="tree-empty" style={childStyle(depth + 1)}>
               空
             </div>
           )}
@@ -500,7 +518,7 @@ function RecentSection(): React.JSX.Element {
             <SessionNode key={m.id} meta={m} depth={1} siblings={[]} recent />
           ))}
           {metas.length === 0 && (
-            <div className="tree-empty" style={indentStyle(2)}>
+            <div className="tree-empty" style={childStyle(1)}>
               空
             </div>
           )}

@@ -37,6 +37,7 @@ import {
 import { providerReady } from '@shared/providers'
 import { addToTree, coversTurns, importSettings, type BackupFile, type ImportOptions } from '@shared/backup'
 import { IMPORT_MODEL_LABEL, type ImportedChat, type ImportSource } from '@shared/chatImport'
+import { appendDraft } from '../lib/drafts'
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
@@ -540,6 +541,41 @@ export async function createSession(folderId: string = UNCATEGORIZED_ID, tempora
   await api.saveSession(data)
   await openTab(id)
   return id
+}
+
+/**
+ * 复制会话：内容、设置、随提问发送的文件都相同，名称后加「（复制）」，排在原会话的下面，不打开。
+ * 正在生成的回复复制到目前为止的部分。返回新会话的 ID；内容无法读取时返回 null
+ */
+export async function duplicateSession(id: string): Promise<string | null> {
+  if (get().streams[id]) flushDeltas()
+  const source = get().sessions[id] ?? (await api.loadSession(id).catch(() => null))
+  if (!source || unreadable.has(id)) {
+    showToast('这个会话的内容无法读取，没有复制')
+    return null
+  }
+  const copyId = newId()
+  // 辅助窗口恢复为没有打开
+  const { aux: _a, ...rest } = source
+  const turns = rest.turns.map((t) =>
+    t.model.status === 'streaming' ? { ...t, model: { ...t.model, status: 'stopped' as const } } : t
+  )
+  await api.copySessionFiles(id, copyId)
+  await api.saveSession({ ...rest, id: copyId, turns })
+  const { tree } = get()
+  const meta = tree.sessions.find((m) => m.id === id)
+  // 复制期间原会话被删除
+  if (!meta) {
+    await api.deleteSession(copyId)
+    return null
+  }
+  const siblings = childEntries(tree, meta.folderId)
+  const next = siblings[siblings.findIndex((e) => e.item.id === id) + 1]
+  const now = Date.now()
+  const copy: SessionMeta = { ...meta, id: copyId, title: `${meta.title}（复制）`, createdAt: now, updatedAt: now }
+  updateTree((t) => ({ ...t, sessions: [...t.sessions, copy] }))
+  placeEntry('session', copyId, meta.folderId, next ? entryKey(next) : null)
+  return copyId
 }
 
 /**
@@ -1363,6 +1399,9 @@ function handleAuxWindowAction(a: AuxWindowAction): void {
       break
     case 'hint':
       set({ auxDockHint: a.dock })
+      break
+    case 'compose':
+      appendDraft(a.mainId, a.text)
       break
   }
 }

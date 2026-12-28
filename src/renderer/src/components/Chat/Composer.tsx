@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowUp, Paperclip, ScrollText, SlidersHorizontal, Squar
 import type { ChatParams, PendingFile } from '@shared/types'
 import { fileRules, fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, setFileDialogDir, stopGeneration, updateParams, useApp } from '../../store/appStore'
+import { draftFiles, drafts, joinDraft, onAppendDraft } from '../../lib/drafts'
 import { isModKey, MOD_KEY } from '../../lib/platform'
 import { countCustomParams, paramToggles, providerReady, togglesOff } from '@shared/providers'
 import { alertDialog, useUi } from '../../store/uiStore'
@@ -11,10 +12,6 @@ import FileChip from './FileChip'
 import ModelSelect from './ModelSelect'
 import ParamsPanel from './ParamsPanel'
 import ThinkingSelect from './ThinkingSelect'
-
-/** 各会话未发送的草稿和选好的文件（切换标签时保留） */
-const drafts = new Map<string, string>()
-const draftFiles = new Map<string, PendingFile[]>()
 
 function fitHeight(ta: HTMLTextAreaElement): void {
   const max = window.innerHeight * 0.4
@@ -139,8 +136,27 @@ export default function Composer({
     if (!document.activeElement?.closest('.tree')) taRef.current?.focus()
   }, [sessionId])
 
+  /** 刚从对话中放入文字：显示后把光标移到末尾 */
+  const appended = useRef(false)
+  useEffect(
+    () =>
+      onAppendDraft(sessionId, (add) => {
+        pinTab(sessionId)
+        appended.current = true
+        setText((old) => joinDraft(old, add))
+      }),
+    [sessionId]
+  )
+
   useLayoutEffect(() => {
-    if (taRef.current) fitHeight(taRef.current)
+    const ta = taRef.current
+    if (!ta) return
+    fitHeight(ta)
+    if (!appended.current) return
+    appended.current = false
+    ta.focus()
+    ta.setSelectionRange(ta.value.length, ta.value.length)
+    ta.scrollTop = ta.scrollHeight
   }, [text])
 
   // 宽度随窗口和侧边栏变化，换行改变后重新计算高度

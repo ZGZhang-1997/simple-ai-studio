@@ -3,6 +3,7 @@ import { ChevronsDownUp, ChevronsUpDown, X } from 'lucide-react'
 import { closeAux, setAllAuxTurns, useApp } from '../../store/appStore'
 import { beginDrag, trackMouse } from '../../lib/drag'
 import type { ResizeDir } from '@shared/auxWindow'
+import { openSelectionMenu } from '../common/selectionMenu'
 import TurnItem from './TurnItem'
 
 /** 距底部小于该距离视为停在底部，显示的会话生成新内容时跟随 */
@@ -122,7 +123,11 @@ export default function AuxPane({
   }, [])
 
   return (
-    <div className={`chat aux-pane${windowMode ? ' window' : ''}`} style={style}>
+    <div
+      className={`chat aux-pane${windowMode ? ' window' : ''}`}
+      style={style}
+      onContextMenu={(e) => openSelectionMenu(e, mainId)}
+    >
       <div
         className="chat-toolbar"
         onMouseDown={windowMode ? (e) => startWindowMove(mainId, e) : onTitleDown}

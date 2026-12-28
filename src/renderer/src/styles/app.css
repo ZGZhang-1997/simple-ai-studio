@@ -370,6 +370,10 @@ input[type='radio'] {
   height: 1.6rem;
 }
 .tree {
+  /* 行高取整到屏幕像素，每一行中文字和背景的相对位置都一样 */
+  --tree-row-h: round(1.95rem, var(--dp));
+  /* 会话名左端到悬停背景左端的距离，等于文字上端到背景上端的距离 */
+  --tree-text-x: 0.53rem;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
@@ -382,7 +386,7 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  height: 1.95rem;
+  height: var(--tree-row-h);
   padding-right: 0.5rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -435,6 +439,9 @@ input[type='radio'] {
 .folder-row {
   color: var(--text);
 }
+.session-row {
+  padding-left: var(--tree-text-x);
+}
 .tree-chevron {
   width: 1em;
   flex-shrink: 0;
@@ -468,6 +475,14 @@ input[type='radio'] {
 .session-row.active .tree-icon {
   color: var(--accent);
 }
+/* 按字形的实际高度居中，文字到背景上、下端的距离相同（按行高居中会因字体的取整偏下一两个像素） */
+.tree-label,
+.tree-count {
+  position: relative;
+  top: -0.012em;
+  padding: 0.3em 0;
+  text-box: trim-both cap alphabetic;
+}
 .tree-label {
   flex: 1;
   min-width: 0;
@@ -480,6 +495,7 @@ input[type='radio'] {
   color: var(--text-3);
 }
 .tree-empty {
+  padding-left: var(--tree-text-x);
   height: 1.7rem;
   line-height: 1.7rem;
   font-size: 0.82rem;
@@ -1866,16 +1882,20 @@ body.resizing .toc-resizer.active {
   color: var(--text-3);
 }
 /* ================= 菜单 / 对话框 / 提示 ================= */
+/* 悬停背景到菜单四边的距离相等：内边距、各项的高度取整到屏幕像素，宽度和位置由 ContextMenu.tsx 取整 */
 .ctx-menu {
+  --menu-pad: round(0.3rem, var(--dp));
   position: fixed;
   z-index: 100;
+  width: max-content;
   min-width: 11rem;
-  max-height: 70vh;
+  max-height: round(down, 70vh, var(--dp));
   overflow-y: auto;
-  padding: 0.3rem;
+  padding: var(--menu-pad);
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  /* 与悬停背景的圆角同心 */
+  border-radius: calc(var(--radius-sm) + var(--menu-pad) + var(--line));
   box-shadow: var(--shadow);
 }
 /* 各级菜单所在的容器，本身不参与布局 */
@@ -1888,7 +1908,7 @@ body.resizing .toc-resizer.active {
   gap: 1rem;
   width: 100%;
   text-align: left;
-  height: 1.95rem;
+  height: round(1.95rem, var(--dp));
   padding: 0 0.5rem 0 0.75rem;
   border: none;
   border-radius: var(--radius-sm);
@@ -1923,9 +1943,9 @@ body.resizing .toc-resizer.active {
   color: var(--danger);
 }
 .ctx-sep {
-  height: 1px;
+  height: var(--line);
   background: var(--border);
-  margin: 0.3rem 0.2rem;
+  margin: var(--menu-pad) 0.2rem;
 }
 .overlay {
   position: fixed;

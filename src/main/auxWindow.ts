@@ -162,7 +162,11 @@ export function setupAuxWindow(win: BrowserWindow): void {
   ipcMain.on('auxwin:dockArea', (_e, rect: AuxRect) => {
     dockArea = rect
   })
-  ipcMain.on('auxwin:action', (_e, a: AuxWindowAction) => toMain(a))
+  ipcMain.on('auxwin:action', (_e, a: AuxWindowAction) => {
+    toMain(a)
+    // 文字放到了主窗口的发送框中，接着在那里输入
+    if (a.type === 'compose') mainWin?.focus()
+  })
   ipcMain.on('auxwin:drag', (_e, d: AuxWindowDrag) => {
     currentMain = d.mainId
     const w = getAuxWindow()

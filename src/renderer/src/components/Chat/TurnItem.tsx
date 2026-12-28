@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, setTurnExcluded, toggleAuxTurn, toggleTurn } from '../../store/appStore'
-import { alertDialog, confirmDialog } from '../../store/uiStore'
+import { alertDialog, confirmDialog, useUi } from '../../store/uiStore'
 import FileChip from './FileChip'
 import Markdown from './Markdown'
 import ReplyImage from './ReplyImage'
@@ -133,7 +133,9 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
         <div
           className={`msg user-msg${editing ? ' editing' : ''}`}
           onMouseDown={(e) => {
-            blankDown.current = e.button === 0 && onBlank(e) ? { x: e.clientX, y: e.clientY } : null
+            // 右键菜单打开时点空白处只是关闭菜单
+            const pressed = e.button === 0 && !useUi.getState().menu && onBlank(e)
+            blankDown.current = pressed ? { x: e.clientX, y: e.clientY } : null
           }}
           onClick={onBlankClick}
         >

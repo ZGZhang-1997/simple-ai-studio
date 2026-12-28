@@ -25,6 +25,7 @@ import {
 } from '../../store/appStore'
 import { useUi } from '../../store/uiStore'
 import { auxSessionItems } from '../common/auxMenu'
+import { openSelectionMenu } from '../common/selectionMenu'
 import RenameInput from '../common/RenameInput'
 import { beginDrag, trackMouse } from '../../lib/drag'
 import AuxPane from './AuxPane'
@@ -235,6 +236,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
       <div
         className="chat"
         ref={rootRef}
+        onContextMenu={(e) => openSelectionMenu(e, sessionId)}
         style={
           { '--toc-w': `${tocWidth}px`, ...(aux && !floating ? { flex: `${ratio} 1 0` } : {}) } as React.CSSProperties
         }

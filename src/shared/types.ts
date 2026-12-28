@@ -226,6 +226,8 @@ export type AuxWindowAction =
   | { type: 'close'; mainId: string }
   | { type: 'toggle'; mainId: string; turnId: string }
   | { type: 'expandAll'; mainId: string; expand: boolean }
+  /** 把选中的文字放到主会话的发送框 */
+  | { type: 'compose'; mainId: string; text: string }
   /** 小窗移动或调整大小结束 */
   | { type: 'bounds'; mainId: string; rect: AuxRect }
   /** 拖到会话区右边界松开：回到分屏 */

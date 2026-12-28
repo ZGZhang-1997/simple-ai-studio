@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useUi, type MenuItem } from '../../store/uiStore'
 
+/** 取整到屏幕像素：否则悬停背景到菜单左右两边的距离可能相差一个像素 */
+const snap = (px: number, round = Math.round): number => round(px * window.devicePixelRatio) / window.devicePixelRatio
+
 /** 子菜单弹出位置：父菜单项的右侧，放不下时改到父菜单的左侧 */
 interface Anchor {
   /** 父菜单项（根菜单为鼠标位置）的矩形 */
@@ -27,15 +30,21 @@ function MenuPanel({
   const [open, setOpen] = useState<{ index: number; anchor: Anchor } | null>(null)
 
   useLayoutEffect(() => {
-    if (!ref.current) return
-    const r = ref.current.getBoundingClientRect()
+    const el = ref.current
+    if (!el) return
+    el.style.width = ''
+    // 减去极小的量，避免计算误差使恰好是整数的宽度多出一个像素
+    const width = snap(el.getBoundingClientRect().width - 0.02, Math.ceil)
+    el.style.width = `${width}px`
+    const r = el.getBoundingClientRect()
     let x = anchor.right
-    if (x + r.width > window.innerWidth - 4) x = root ? window.innerWidth - r.width - 4 : anchor.left - r.width
-    // 子菜单的第一项与父菜单项对齐（减去菜单的上内边距）
-    const y = root ? anchor.top : anchor.top - 5
+    if (x + width > window.innerWidth - 4) x = root ? window.innerWidth - width - 4 : anchor.left - width
+    // 子菜单的第一项与父菜单项对齐（减去菜单的边线和上内边距）
+    const inset = (el.firstElementChild?.getBoundingClientRect().top ?? r.top) - r.top
+    const y = root ? anchor.top : anchor.top - inset
     setPos({
-      x: Math.max(4, x),
-      y: Math.max(4, Math.min(y, window.innerHeight - r.height - 4))
+      x: snap(Math.max(4, x)),
+      y: snap(Math.max(4, Math.min(y, window.innerHeight - r.height - 4)))
     })
   }, [anchor, root, items])
 

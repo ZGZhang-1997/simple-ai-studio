@@ -108,6 +108,10 @@
   overflow-y: hidden;
   padding: 0.2em 0;
 }
+/* 取得选中文字时，公式临时由 LaTeX 原文代替（见 selectionMenu.ts） */
+.katex.as-source {
+  display: none;
+}
 
 .code-block {
   border: 1px solid var(--border);
