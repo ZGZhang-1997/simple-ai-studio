@@ -5,6 +5,23 @@ const SHOW_DELAY = 500
 /** 提示显示在鼠标下方的距离 */
 const OFFSET_Y = 20
 
+/** 提示已说出按钮的名称（名称中的字都依次出现），如「隐藏目录」与「隐藏展开的对话左侧的目录」 */
+function says(tip: string, name: string): boolean {
+  let i = 0
+  for (const ch of tip) if (ch === name[i]) i++
+  return i === name.length
+}
+
+/** 会话区较窄时按钮只显示图标、下拉框的文字被省略：提示中补上看不到的文字 */
+function withLabel(el: HTMLElement, tip: string): string {
+  const chip = el.querySelector<HTMLElement>('.chip-label')
+  const label = chip ?? el.querySelector<HTMLElement>(':scope > span')
+  const text = label?.textContent
+  if (!label || !text || says(tip, text)) return tip
+  if (getComputedStyle(label).display === 'none') return chip ? `${tip}：${text}` : `${text}：${tip}`
+  return chip && chip.scrollWidth > chip.clientWidth ? `${tip}：${text}` : tip
+}
+
 /**
  * 代替系统的悬停提示（title）：系统提示用系统字体显示，非中文系统中汉字可能取到日文字体、字形不对。
  * 鼠标移到带 title 的元素上时，把 title 暂存到 data-tip（不再触发系统提示），由页面自己显示。
@@ -25,7 +42,8 @@ export default function TooltipLayer(): React.JSX.Element | null {
       if (t === null) return
       el.dataset.tip = t
       el.removeAttribute('title')
-      setTip((cur) => (cur ? { ...cur, text: t } : cur))
+      const text = withLabel(el, t)
+      setTip((cur) => (cur ? { ...cur, text } : cur))
     })
 
     const release = (): void => {
@@ -43,7 +61,7 @@ export default function TooltipLayer(): React.JSX.Element | null {
       clearTimeout(timer)
       timer = setTimeout(() => {
         const text = el?.dataset.tip
-        if (text) setTip({ text, x: mouse.x, y: mouse.y })
+        if (el && text) setTip({ text: withLabel(el, text), x: mouse.x, y: mouse.y })
       }, SHOW_DELAY)
     }
 

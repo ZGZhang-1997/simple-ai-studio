@@ -22,20 +22,26 @@ export default function ThinkingSelect({
 }): React.JSX.Element | null {
   const spec = thinkingSpec(params.providerId, params.model)
   if (!spec) return null
+  const level = effectiveThinkingLevel(params) ?? ''
+  const nameOf = (l: ThinkingLevel): string => LEVEL_NAMES[l] + (l === spec.default ? '（默认）' : '')
+  const current = spec.levels.find((l) => l === (level || spec.default))
   return (
     <div className="chip-with-icon" title="思考等级">
       <Brain size="0.95em" />
       {/* 默认等级对应空值：选中它时不传参数 */}
       <select
         className="chip-select thinking-select"
-        value={effectiveThinkingLevel(params) ?? ''}
+        value={level}
         onChange={(e) => onChange({ [thinkingKey(params.providerId)]: e.target.value || null })}
       >
+        <button>
+          <span className="chip-label">{current ? nameOf(current) : '默认'}</span>
+        </button>
         <div className="picker-scroll">
           {!spec.default && <option value="">默认</option>}
           {spec.levels.map((l) => (
             <option key={l} value={l === spec.default ? '' : l}>
-              {LEVEL_NAMES[l] + (l === spec.default ? '（默认）' : '')}
+              {nameOf(l)}
             </option>
           ))}
         </div>

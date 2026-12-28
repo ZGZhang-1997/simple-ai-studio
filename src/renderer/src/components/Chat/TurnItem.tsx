@@ -276,7 +276,7 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
             {!auxOf && !streaming && (
               <button
                 className="mini-btn"
-                title="删除本轮"
+                title="删除此轮问答"
                 onClick={async () => {
                   if (
                     await confirmDialog('删除本轮对话', '将删除这一轮的提问与回复。', { danger: true, okText: '删除' })

@@ -5,8 +5,8 @@ import { promptLabel } from '../../lib/turns'
 import { useDismiss } from '../../lib/useDismiss'
 
 /**
- * 会话名左侧的「对话目录」：点击后列出本会话所有轮次的提问，点其中一项跳到那一轮。
- * getCurrent 给出打开时正在看的一轮（在列表中高亮）
+ * 会话名左侧的「对话目录」：点击后列出本会话所有轮次的提问，点其中一项跳到那一轮；
+ * 不作为上下文传入的一轮左侧有一小段虚线。getCurrent 给出打开时正在看的一轮（在列表中高亮）
  */
 export default function PromptToc({
   turns,
@@ -43,7 +43,6 @@ export default function PromptToc({
     if (item) list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2
   }, [open])
 
-  const digits = String(turns.length).length
   return (
     <div className="prompt-toc" ref={rootRef}>
       <button
@@ -63,18 +62,15 @@ export default function PromptToc({
       </button>
       {open && (
         <div className="prompt-toc-list" ref={listRef}>
-          {turns.map((t, i) => (
+          {turns.map((t) => (
             <button
               key={t.id}
-              className={`prompt-toc-item${t.id === current ? ' active' : ''}`}
+              className={`prompt-toc-item${t.id === current ? ' active' : ''}${t.excluded ? ' excluded' : ''}`}
               onClick={() => {
                 close()
                 onPick(t.id)
               }}
             >
-              <span className="prompt-toc-no" style={{ minWidth: `${digits}ch` }}>
-                {i + 1}
-              </span>
               <span className="prompt-toc-text">{promptLabel(t)}</span>
             </button>
           ))}

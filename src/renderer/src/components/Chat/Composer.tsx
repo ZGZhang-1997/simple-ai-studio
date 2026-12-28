@@ -6,6 +6,7 @@ import { fileRules, fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, setFileDialogDir, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { draftFiles, drafts, joinDraft, onAppendDraft } from '../../lib/drafts'
 import { isModKey, MOD_KEY } from '../../lib/platform'
+import { useFitRow } from '../../lib/useFitRow'
 import { countCustomParams, paramToggles, providerReady, togglesOff } from '@shared/providers'
 import { alertDialog, useUi } from '../../store/uiStore'
 import FileChip from './FileChip'
@@ -36,6 +37,9 @@ export default function Composer({
   const [panelOpen, setPanelOpen] = useState(false)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  // 放不下时：1 级去掉发送键的文字，2 级其他按钮也只留图标（模型名过长时省略），3 级左侧的按钮换行
+  useFitRow(barRef, 3, [params, settings, busy])
 
   const provider = settings.providers[params.providerId]
   const promptName = settings.systemPrompts.find((p) => p.id === params.systemPromptId)?.name ?? '无系统提示词'
@@ -284,67 +288,67 @@ export default function Composer({
             }
           }}
         />
-        <div className="composer-bar">
-          <button className="chip-btn icon-only" title="添加文件" onClick={() => void addFiles()}>
-            <Paperclip size="1em" />
-          </button>
-
-          <ModelSelect settings={settings} params={params} onChange={(patch) => updateParams(sessionId, patch)} />
-
-          <div className="chip-with-icon" title="系统提示词">
-            <ScrollText size="0.95em" />
-            <select
-              className="chip-select"
-              value={params.systemPromptId ?? ''}
-              onChange={(e) => {
-                if (e.target.value === '__manage__') openSettings('prompts')
-                else updateParams(sessionId, { systemPromptId: e.target.value || null })
-              }}
-            >
-              <button>
-                <span className="chip-label">{promptName}</span>
-              </button>
-              <div className="picker-scroll">
-                <option value="">无系统提示词</option>
-                {settings.systemPrompts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <hr />
-                <option value="__manage__" className="option-action">
-                  管理系统提示词…
-                </option>
-              </div>
-            </select>
-          </div>
-
-          {provider && <ThinkingSelect params={params} onChange={(patch) => updateParams(sessionId, patch)} />}
-
-          {/* 自定义厂商没有可设置的开关 */}
-          <div className="params-anchor" ref={panelRef} hidden={!paramToggles(params).length}>
-            <button
-              className={`chip-btn${panelOpen ? ' active' : ''}`}
-              onClick={() => setPanelOpen((v) => !v)}
-              title="模型设置"
-            >
-              <SlidersHorizontal size="0.95em" />
-              <span>参数{customCount > 0 ? ` · ${customCount}` : ''}</span>
+        <div className="composer-bar" ref={barRef}>
+          <div className="composer-tools">
+            <button className="chip-btn icon-only" title="添加文件" onClick={() => void addFiles()}>
+              <Paperclip size="1em" />
             </button>
-            {panelOpen && (
-              <div className="popover params-popover">
-                <div className="popover-head">
-                  <span>模型设置</span>
-                  <button className="link-btn" onClick={() => updateParams(sessionId, togglesOff())}>
-                    恢复默认
-                  </button>
-                </div>
-                <ParamsPanel params={params} onChange={(patch) => updateParams(sessionId, patch)} />
-              </div>
-            )}
-          </div>
 
-          <div className="spacer" />
+            <ModelSelect settings={settings} params={params} onChange={(patch) => updateParams(sessionId, patch)} />
+
+            <div className="chip-with-icon" title="系统提示词">
+              <ScrollText size="0.95em" />
+              <select
+                className="chip-select"
+                value={params.systemPromptId ?? ''}
+                onChange={(e) => {
+                  if (e.target.value === '__manage__') openSettings('prompts')
+                  else updateParams(sessionId, { systemPromptId: e.target.value || null })
+                }}
+              >
+                <button>
+                  <span className="chip-label">{promptName}</span>
+                </button>
+                <div className="picker-scroll">
+                  <option value="">无系统提示词</option>
+                  {settings.systemPrompts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <hr />
+                  <option value="__manage__" className="option-action">
+                    管理系统提示词…
+                  </option>
+                </div>
+              </select>
+            </div>
+
+            {provider && <ThinkingSelect params={params} onChange={(patch) => updateParams(sessionId, patch)} />}
+
+            {/* 自定义厂商没有可设置的开关 */}
+            <div className="params-anchor" ref={panelRef} hidden={!paramToggles(params).length}>
+              <button
+                className={`chip-btn${panelOpen ? ' active' : ''}`}
+                onClick={() => setPanelOpen((v) => !v)}
+                title="模型设置"
+              >
+                <SlidersHorizontal size="0.95em" />
+                <span>参数{customCount > 0 ? ` · ${customCount}` : ''}</span>
+              </button>
+              {panelOpen && (
+                <div className="popover params-popover">
+                  <div className="popover-head">
+                    <span>模型设置</span>
+                    <button className="link-btn" onClick={() => updateParams(sessionId, togglesOff())}>
+                      恢复默认
+                    </button>
+                  </div>
+                  <ParamsPanel params={params} onChange={(patch) => updateParams(sessionId, patch)} />
+                </div>
+              )}
+            </div>
+          </div>
           {busy ? (
             <button className="send-btn stop" title="停止生成" onClick={() => stopGeneration(sessionId)}>
               <Square size="0.8em" fill="currentColor" />

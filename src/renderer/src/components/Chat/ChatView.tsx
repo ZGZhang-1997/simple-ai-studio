@@ -29,6 +29,7 @@ import { auxSessionItems } from '../common/auxMenu'
 import { openSelectionMenu } from '../common/selectionMenu'
 import RenameInput from '../common/RenameInput'
 import { beginDrag, trackMouse } from '../../lib/drag'
+import { useFitRow } from '../../lib/useFitRow'
 import AuxPane from './AuxPane'
 import PromptToc from './PromptToc'
 import TurnItem from './TurnItem'
@@ -194,6 +195,10 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
     else if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_GAP
   }, [expanded])
 
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  // 会话名和按钮放不下时：1 级按钮只留图标，2 级再隐去轮数
+  useFitRow(toolbarRef, 2, [title, temporary, session?.turns.length, session?.hideToc, session?.aux, expanded])
+
   if (!session) return <div className="chat" ref={rootRef} />
 
   const turns = session.turns
@@ -293,7 +298,7 @@ export default function ChatView({ sessionId }: { sessionId: string }): React.JS
           { '--toc-w': `${tocWidth}px`, ...(aux && !floating ? { flex: `${ratio} 1 0` } : {}) } as React.CSSProperties
         }
       >
-        <div className="chat-toolbar">
+        <div className="chat-toolbar" ref={toolbarRef}>
           {/* 左右两组等宽，会话名居中 */}
           <div className="chat-toolbar-side">
             {turns.length > 0 && (

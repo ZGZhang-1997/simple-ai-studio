@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, X } from 'lucide-react'
 import { closeAux, setAllAuxTurns, useApp } from '../../store/appStore'
 import { beginDrag, trackMouse } from '../../lib/drag'
+import { useFitRow } from '../../lib/useFitRow'
 import type { ResizeDir } from '@shared/auxWindow'
 import { openSelectionMenu } from '../common/selectionMenu'
 import TurnItem from './TurnItem'
@@ -82,6 +83,8 @@ export default function AuxPane({
   const scrollRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  useFitRow(toolbarRef, 1, [meta?.title, turns.length, anyExpanded])
 
   // 打开（或换成别的会话、内容加载完成）时滚动到底部
   useLayoutEffect(() => {
@@ -130,6 +133,7 @@ export default function AuxPane({
     >
       <div
         className="chat-toolbar"
+        ref={toolbarRef}
         onMouseDown={windowMode ? (e) => startWindowMove(mainId, e) : onTitleDown}
         title={windowMode ? '拖动名字条移动小窗；拖到会话区右边界恢复分屏' : '拖动名字条变为小窗'}
       >

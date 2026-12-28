@@ -147,6 +147,20 @@ body.resizing {
 .send-btn > .lucide-arrow-up:last-child {
   margin-right: -0.17em;
 }
+/* 会话区较窄、按钮放不下时去掉文字，只留图标：由各处的容器设置 --icon-only: 1 */
+@container style(--icon-only: 1) {
+  button:is(.mini-btn, .expand-btn, .chip-btn, .send-btn) {
+    justify-content: center;
+    aspect-ratio: 1;
+    padding: 0;
+  }
+  :is(.mini-btn, .expand-btn, .chip-btn, .send-btn) > span {
+    display: none;
+  }
+  :is(.mini-btn, .expand-btn, .chip-btn, .send-btn) > svg.lucide:is(:first-child, :last-child) {
+    margin: 0;
+  }
+}
 .link-btn {
   border: none;
   background: none;
@@ -894,7 +908,6 @@ body.dragging * {
   padding: 0 1rem;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
-  container: chat-toolbar / inline-size;
 }
 .chat-title {
   font-weight: 600;
@@ -908,11 +921,16 @@ body.dragging * {
   color: var(--text-3);
   white-space: nowrap;
 }
-/* 会话区较窄时不显示轮数，把位置留给会话名 */
-@container chat-toolbar (max-width: 36rem) {
-  .chat-count {
-    display: none;
-  }
+/* 会话名和按钮放不下时（见 useFitRow）：1 级按钮只留图标，2 级再隐去轮数，之后会话名才省略 */
+.chat-toolbar:is([data-fit='1'], [data-fit='2']) {
+  --icon-only: 1;
+}
+.chat-toolbar[data-fit='2'] .chat-count {
+  display: none;
+}
+/* 测量时会话名不省略 */
+.chat-toolbar[data-measuring] > .chat-toolbar-center {
+  flex-shrink: 0;
 }
 /* 左右两组从 0 起平分剩余宽度（内容放不下时按内容宽），中间的会话名因此居中 */
 .chat-toolbar-side {
@@ -993,6 +1011,7 @@ body.dragging * {
 /* 悬停背景到四边的距离相等：滚动条的宽度等于内边距，始终占着左边的内边距 */
 .prompt-toc-list {
   --menu-pad: round(0.3rem, var(--dp));
+  --item-h: round(1.95rem, var(--dp));
   position: fixed;
   z-index: 100;
   direction: rtl;
@@ -1022,14 +1041,16 @@ body.dragging * {
   border: none;
   border-radius: 0.125rem;
 }
+/* 文字到左边缘的距离与到上、下边缘的相同（字形约 1em 高） */
 .prompt-toc-item {
+  --gap: calc((var(--item-h) - 0.9rem) / 2);
   direction: ltr;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
   width: 100%;
-  height: round(1.95rem, var(--dp));
-  padding: 0 0.7rem;
+  height: var(--item-h);
+  padding: 0 var(--gap);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1040,21 +1061,31 @@ body.dragging * {
 .prompt-toc-item:hover {
   background: var(--bg-active);
 }
-.prompt-toc-no {
-  flex-shrink: 0;
-  color: var(--text-3);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+/* 不作为上下文传入的一轮：文字左侧一小段竖的虚线（三段） */
+.prompt-toc-item.excluded::before {
+  --dash: round(0.3rem, var(--dp));
+  --space: round(0.2rem, var(--dp));
+  --len: calc(3 * var(--dash) + 2 * var(--space));
+  content: '';
+  position: absolute;
+  left: calc((var(--gap) - 2px) / 2);
+  top: round(calc((var(--item-h) - var(--len)) / 2), var(--dp));
+  width: 2px;
+  height: var(--len);
+  background: repeating-linear-gradient(var(--excluded) 0 var(--dash), transparent 0 calc(var(--dash) + var(--space)));
 }
 .prompt-toc-text {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 行高为整行，再上移一点抵消中文字形的偏下：各种显示缩放和字号下，文字到上、下、左三边的距离最多差一个像素 */
+  line-height: var(--item-h);
+  position: relative;
+  top: -0.065em;
 }
 /* 正在看的一轮 */
-.prompt-toc-item.active,
-.prompt-toc-item.active .prompt-toc-no {
+.prompt-toc-item.active {
   color: var(--accent);
 }
 .rename-input.chat-rename {
@@ -1075,6 +1106,7 @@ body.dragging * {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  container: chat-inner / inline-size;
 }
 /* 空白会话：「有什么可以帮您的？」在发送框以上的区域中上下居中（chat-inner 上下留白相同，中点即该区域的中点）；
    图标和模型名以大字中点左移四分之一个字（大字的字号）为基准居中，抵消末尾全角问号的空白 */
@@ -1410,7 +1442,34 @@ body.resizing .toc-resizer.active {
   align-items: flex-start;
   gap: 0.6rem;
 }
-/* 会话区较窄、一行放不下时，按钮整个换到下一行，靠右排列 */
+/* 提示词条的按钮（含「展开」「收起」）在一行放不下时只留图标。界限为各状态下一行内容的宽度（按实测，与字号无关）：
+   普通、编辑提问、不作为上下文传入、后两者同时；辅助窗口中没有下面一行按钮，更窄时才去掉文字 */
+@container chat-inner (max-width: 34rem) {
+  .chat:not(.aux-pane) :is(.turn.collapsed, .user-msg) {
+    --icon-only: 1;
+  }
+}
+@container chat-inner (max-width: 37.5rem) {
+  .user-msg.editing {
+    --icon-only: 1;
+  }
+}
+@container chat-inner (max-width: 39.2rem) {
+  .chat:not(.aux-pane) .turn.excluded .user-msg {
+    --icon-only: 1;
+  }
+}
+@container chat-inner (max-width: 42.6rem) {
+  .turn.excluded .user-msg.editing {
+    --icon-only: 1;
+  }
+}
+@container chat-inner (max-width: 24rem) {
+  .aux-pane :is(.turn.collapsed, .user-msg) {
+    --icon-only: 1;
+  }
+}
+/* 只留图标仍放不下时换行，靠右排列 */
 .user-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1587,6 +1646,10 @@ body.resizing .toc-resizer.active {
 .composer > * {
   pointer-events: auto;
 }
+.composer-warn .link-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .composer-warn {
   display: flex;
   align-items: center;
@@ -1630,7 +1693,39 @@ body.resizing .toc-resizer.active {
   margin-top: 0.25rem;
   /* 添加文件按钮到左边框的距离与到下边框的相同（按钮比发送键矮一半的 0.175rem + 下边距） */
   margin-left: calc(var(--btn-edge) + 0.175rem - 0.75rem);
+}
+/* 发送键左侧的按钮；发送键始终在最右端，不随它们换行 */
+.composer-tools {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+/* 放不下时（见 useFitRow）：1 级去掉发送键的文字，2 级其他按钮也只留图标、模型名可省略到 --model-min，
+   3 级（极窄）按钮换行，发送键在右下角 */
+.composer-bar {
+  --model-min: 6rem;
+}
+.composer-bar:is([data-fit='1'], [data-fit='2'], [data-fit='3']) {
+  --icon-only: 1;
+}
+.composer-bar[data-fit='1'] > .composer-tools {
+  --icon-only: 0;
+}
+.composer-bar[data-fit='3'] {
+  align-items: flex-end;
+}
+.composer-bar[data-fit='3'] > .composer-tools {
   flex-wrap: wrap;
+}
+/* 测量时按完整的宽度排列，不压缩 */
+.composer-bar[data-measuring] > .composer-tools,
+.composer-bar[data-measuring] > .composer-tools > * {
+  flex: none;
+}
+.composer-bar[data-measuring][data-fit='2'] .model-select {
+  max-width: var(--model-min);
 }
 .chip-select,
 .chip-btn {
@@ -1815,10 +1910,33 @@ body.resizing .toc-resizer.active {
 .chip-with-icon .chip-select:hover {
   background: transparent;
 }
+/* 只留图标的下拉框：圆形，与「添加文件」相同；下拉框盖满整个圆 */
+@container style(--icon-only: 1) {
+  .chip-with-icon {
+    position: relative;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1.85rem;
+    height: 1.85rem;
+    padding: 0;
+  }
+  .chip-with-icon .chip-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+  .chip-with-icon .chip-label,
+  .chip-with-icon .chip-select::picker-icon {
+    display: none;
+  }
+}
 .chip-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  white-space: nowrap;
 }
 /* 只有图标的按钮（添加文件）：圆形 */
 .chip-btn.icon-only {
