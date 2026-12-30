@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, ArrowUp, Paperclip, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
+import { AlertTriangle, ArrowUp, Gauge, Paperclip, ScrollText, SlidersHorizontal, Square } from 'lucide-react'
 import type { ChatParams, PendingFile } from '@shared/types'
 import { fileRules, fileSupported, SUPPORTED_TEXT } from '@shared/attachments'
 import { pinTab, sendMessage, setFileDialogDir, stopGeneration, updateParams, useApp } from '../../store/appStore'
 import { draftFiles, drafts, joinDraft, onAppendDraft } from '../../lib/drafts'
 import { isModKey, MOD_KEY } from '../../lib/platform'
 import { useFitRow } from '../../lib/useFitRow'
-import { countCustomParams, paramToggles, providerReady, togglesOff } from '@shared/providers'
+import { countCustomParams, OAUTH_PROVIDERS, paramToggles, providerProblem, togglesOff } from '@shared/providers'
+import { useOAuth } from '../../store/oauthStore'
 import { alertDialog, useUi } from '../../store/uiStore'
 import FileChip from './FileChip'
 import ModelSelect from './ModelSelect'
@@ -39,16 +40,15 @@ export default function Composer({
   const panelRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   // 放不下时：1 级去掉发送键的文字，2 级其他按钮也只留图标（模型名过长时省略），3 级左侧的按钮换行
-  useFitRow(barRef, 3, [params, settings, busy])
+  const logins = useOAuth((s) => s.logins)
+  useFitRow(barRef, 3, [params, settings, busy, logins])
 
   const provider = settings.providers[params.providerId]
+  /** 用 OAuth 登录使用的厂商 */
+  const oauth = OAUTH_PROVIDERS[params.providerId]
   const promptName = settings.systemPrompts.find((p) => p.id === params.systemPromptId)?.name ?? '无系统提示词'
   /** 不能发送的原因 */
-  const problem = !provider
-    ? '这个会话使用的厂商已被删除，请重新选择模型。'
-    : providerReady(provider)
-      ? ''
-      : `尚未配置 ${provider.name} 的 ${provider.protocol ? 'API 地址' : 'API Key'}。`
+  const problem = !provider ? '这个会话使用的厂商已被删除，请重新选择模型。' : providerProblem(provider, logins)
   const customCount = countCustomParams(params)
 
   useEffect(() => {
@@ -242,8 +242,8 @@ export default function Composer({
             <button
               className="link-btn"
               onClick={() => {
-                useUi.setState({ settingsProvider: params.providerId })
-                openSettings('provider')
+                if (!oauth) useUi.setState({ settingsProvider: params.providerId })
+                openSettings(oauth ? 'oauth' : 'provider')
               }}
             >
               前往设置
@@ -348,6 +348,18 @@ export default function Composer({
                 </div>
               )}
             </div>
+
+            {/* 提示使用的是套餐的用量，与使用 API 的同名模型区分开 */}
+            {oauth && !problem && (
+              <button
+                className="chip-btn"
+                title="正在使用 ChatGPT 套餐，点击管理用量"
+                onClick={() => void window.api.openExternal(oauth.usageUrl)}
+              >
+                <Gauge size="0.95em" />
+                <span>ChatGPT 套餐</span>
+              </button>
+            )}
           </div>
           {busy ? (
             <button className="send-btn stop" title="停止生成" onClick={() => stopGeneration(sessionId)}>

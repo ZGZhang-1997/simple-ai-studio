@@ -1,19 +1,34 @@
 import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, Pencil, Plus, RefreshCw, XCircle } from 'lucide-react'
-import { defaultProvider, PROTOCOLS, providerReady, PROVIDERS, sortedProviders } from '@shared/providers'
-import type { ModelInfo, ProviderConfig } from '@shared/types'
-import { deleteProvider, enabledModels, errText, newId, updateSettings, useApp } from '../../store/appStore'
-import { confirmDialog, showToast, useUi } from '../../store/uiStore'
-import ChosenModel from './ChosenModel'
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, Pencil, Plus, XCircle } from 'lucide-react'
+import {
+  defaultProvider,
+  OAUTH_PROVIDERS,
+  PROTOCOLS,
+  providerReady,
+  PROVIDERS,
+  sortedProviders
+} from '@shared/providers'
+import type { ProviderConfig } from '@shared/types'
+import {
+  deleteProvider,
+  enabledModels,
+  errText,
+  newId,
+  updateProvider,
+  updateSettings,
+  useApp
+} from '../../store/appStore'
+import { confirmDialog, useUi } from '../../store/uiStore'
 import CustomProviderDialog, { type CustomProvider } from './CustomProviderDialog'
-import ModelPicker from './ModelPicker'
+import ModelList from './ModelList'
 import ProviderPicker from './ProviderPicker'
 
 export default function ProviderSettings(): React.JSX.Element {
   const settings = useApp((s) => s.settings)
   const selected = useUi((s) => s.settingsProvider) ?? settings.lastParams.providerId
-  const providers = sortedProviders(settings.providers)
-  const current = settings.providers[selected] ?? providers[0]
+  // 用 OAuth 登录的在另一页设置
+  const providers = sortedProviders(settings.providers).filter((p) => !OAUTH_PROVIDERS[p.id])
+  const current = providers.find((p) => p.id === selected) ?? providers[0]
   /** 正在新建，或编辑当前的自定义厂商 */
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
 
@@ -75,45 +90,16 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
   /** 自定义厂商没有 */
   const meta = PROVIDERS[pid]
   const [showKey, setShowKey] = useState(false)
-  const [fetching, setFetching] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
-  const [newModel, setNewModel] = useState('')
-  const [pickerOpen, setPickerOpen] = useState(false)
 
-  const update = (patch: Partial<ProviderConfig>): void =>
-    updateSettings((s) => ({ ...s, providers: { ...s.providers, [pid]: { ...s.providers[pid], ...patch } } }))
-
-  const updateModel = (id: string, patch: Partial<ModelInfo>): void =>
-    update({ models: provider.models.map((m) => (m.id === id ? { ...m, ...patch } : m)) })
+  const update = (patch: Partial<ProviderConfig>): void => updateProvider(pid, patch)
 
   const enabled = enabledModels(settings, pid)
   const [chosenModel, setTestModel] = useState(enabled[0]?.id ?? meta?.models[0].id ?? '')
   const testModel = chosenModel || (enabled[0]?.id ?? '')
   const testModels =
     !testModel || enabled.some((m) => m.id === testModel) ? enabled : [{ id: testModel, name: testModel }, ...enabled]
-
-  const fetchModels = async (): Promise<void> => {
-    setFetching(true)
-    try {
-      const remote = await window.api.listModels(provider)
-      const existing = new Map(provider.models.map((m) => [m.id, m]))
-      // 保留是否选用和备注
-      const merged = remote.map((r): ModelInfo => {
-        const { enabled = false, note } = existing.get(r.id) ?? {}
-        return { id: r.id, name: r.name, enabled, note }
-      })
-      // 保留手动添加的模型
-      for (const m of provider.models) if (!remote.some((r) => r.id === m.id) && m.custom) merged.push(m)
-      update({ models: merged })
-      showToast(`已获取 ${remote.length} 个模型，请勾选需要使用的模型`)
-      setPickerOpen(true)
-    } catch (e) {
-      showToast(`获取失败：${errText(e)}`)
-    } finally {
-      setFetching(false)
-    }
-  }
 
   const test = async (): Promise<void> => {
     setTesting(true)
@@ -126,17 +112,6 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
     } finally {
       setTesting(false)
     }
-  }
-
-  const addModel = (): void => {
-    const id = newModel.trim().replace(/^models\//, '')
-    if (!id) return
-    if (provider.models.some((m) => m.id === id)) {
-      showToast('该模型已存在')
-      return
-    }
-    update({ models: [...provider.models, { id, name: id, enabled: true, custom: true }] })
-    setNewModel('')
   }
 
   return (
@@ -228,51 +203,8 @@ function ProviderForm({ pid, onEdit }: { pid: string; onEdit: () => void }): Rea
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-title">模型列表</div>
-        <div className="field-hint">选好的模型将出现在输入框供选择。</div>
-        <div className="chosen-models">
-          {enabled.length ? (
-            enabled.map((m) => (
-              <ChosenModel
-                key={m.id}
-                model={m}
-                onNote={(note) => updateModel(m.id, { note })}
-                onRemove={() =>
-                  m.custom
-                    ? update({ models: provider.models.filter((x) => x.id !== m.id) })
-                    : updateModel(m.id, { enabled: false })
-                }
-              />
-            ))
-          ) : (
-            <div className="empty-hint">尚未选择模型</div>
-          )}
-        </div>
-        <div className="model-picker-row">
-          <ModelPicker
-            models={provider.models}
-            open={pickerOpen}
-            setOpen={setPickerOpen}
-            onChange={(models) => update({ models })}
-          />
-          <button className="btn" onClick={fetchModels} disabled={fetching || !providerReady(provider)}>
-            {fetching ? <LoaderCircle className="spin" size="1em" /> : <RefreshCw size="1em" />} 更新厂商模型
-          </button>
-        </div>
-        <div className="input-group">
-          <input
-            className="input"
-            placeholder={meta ? `手动添加模型 ID，如 ${meta.models[1].id}` : '手动添加模型 ID'}
-            value={newModel}
-            onChange={(e) => setNewModel(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && addModel()}
-          />
-          <button className="btn" onClick={addModel}>
-            <Plus size="1em" /> 添加
-          </button>
-        </div>
-      </div>
+      {/* 没有登录状态，只看是否填写 */}
+      <ModelList provider={provider} ready={providerReady(provider, {})} example={meta?.models[1].id} />
     </>
   )
 }

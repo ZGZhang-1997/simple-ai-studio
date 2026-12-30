@@ -1,4 +1,4 @@
-import { defaultProvider, PROVIDERS } from './providers'
+import { defaultProvider, OAUTH_PROVIDERS, PROVIDERS } from './providers'
 import {
   ChatParams,
   Settings,
@@ -34,6 +34,8 @@ export const defaultParams = (): ChatParams => ({
   gptEffort: null,
   gptSearch: false,
   gptCode: false,
+  openaiEffort: null,
+  openaiSearch: false,
   kimiEffort: null,
   kimiSearch: false,
   minimaxEffort: null,
@@ -91,7 +93,9 @@ export const DEFAULT_TITLE_PROMPT =
   '使用提问所用的语言，不超过 20 个字。只输出标题本身，不要加引号、书名号、句末标点或任何解释。'
 
 export const defaultSettings = (): Settings => ({
-  providers: Object.fromEntries(Object.keys(PROVIDERS).map((id) => [id, defaultProvider(id)])),
+  providers: Object.fromEntries(
+    [...Object.keys(PROVIDERS), ...Object.keys(OAUTH_PROVIDERS)].map((id) => [id, defaultProvider(id)])
+  ),
   proxy: { mode: 'system', url: '' },
   systemPrompts: [],
   lastParams: defaultParams(),
@@ -177,7 +181,7 @@ export function normalizeSettings(saved: unknown): Settings {
     // 每个已保存的厂商也补齐字段，并去掉 0.5.0 的 params
     const { params: _params, ...config } = mergeDefaults(defaultProvider(id), p) as ProviderConfig & { params?: unknown }
     // 名称以程序中的为准（旧版本保存的可能是改名前的）
-    s.providers[id] = { ...config, name: PROVIDERS[id]?.name ?? config.name }
+    s.providers[id] = { ...config, name: (PROVIDERS[id] ?? OAUTH_PROVIDERS[id])?.name ?? config.name }
   }
   return s
 }

@@ -10,6 +10,7 @@ import type {
   Attachment,
   ChatEvent,
   ChatRequest,
+  OAuthLoginMode,
   PendingFile,
   ProviderConfig,
   SessionData,
@@ -18,15 +19,17 @@ import type {
   Tree
 } from '@shared/types'
 import { testNetwork } from './network'
+import { oauthClient, oauthStatuses } from './oauth'
 import { checkUpdate, downloadUpdate, installUpdate } from './updater'
 import { createPreview, renderDiagram } from './render'
 import { getProvider, streamChat } from './providers'
+import { RequestError } from './providers/http'
 import { expiredDeepSeekFiles } from './providers/deepseek'
 import * as files from './files'
 import * as storage from './storage'
 import { readZip } from './zip'
 
-const activeRequests = new Map<string, AbortController>()
+const activeRequests = new Map<string, { controller: AbortController; providerId: string }>()
 let lastSaveDir = ''
 let appliedProxy = ''
 
@@ -69,6 +72,7 @@ export function registerIpc(): void {
   ipcMain.handle('state:get', async () => ({
     settings: await storage.loadSettings(),
     tree: await storage.loadTree(),
+    logins: await oauthStatuses(),
     dataDir: storage.getDataDir(),
     version: app.getVersion()
   }))
@@ -86,7 +90,7 @@ export function registerIpc(): void {
   ipcMain.handle('chat:start', (e, req: ChatRequest) => {
     const sender = e.sender
     const controller = new AbortController()
-    activeRequests.set(req.requestId, controller)
+    activeRequests.set(req.requestId, { controller, providerId: req.provider.id })
     const emit = (ev: ChatEvent): void => {
       if (!sender.isDestroyed()) sender.send('chat:event', ev)
     }
@@ -95,14 +99,31 @@ export function registerIpc(): void {
         await streamChat(req, emit, controller.signal)
       } catch (err) {
         if (controller.signal.aborted) emit({ requestId: req.requestId, type: 'done', aborted: true })
-        else emit({ requestId: req.requestId, type: 'error', message: friendlyError(err) })
+        else {
+          const code = err instanceof RequestError ? err.code : undefined
+          emit({ requestId: req.requestId, type: 'error', message: friendlyError(err), code })
+        }
       } finally {
         activeRequests.delete(req.requestId)
       }
     })()
   })
   ipcMain.handle('chat:abort', (_e, requestId: string) => {
-    activeRequests.get(requestId)?.abort()
+    activeRequests.get(requestId)?.controller.abort()
+  })
+
+  ipcMain.handle('oauth:login', async (_e, id: string, mode: OAuthLoginMode) => {
+    try {
+      return await oauthClient(id).login(mode)
+    } catch (err) {
+      throw new Error(friendlyError(err))
+    }
+  })
+  ipcMain.handle('oauth:cancel', (_e, id: string) => oauthClient(id).cancel())
+  ipcMain.handle('oauth:logout', (_e, id: string) => {
+    // 退出后不再使用套餐：停止正在进行的请求
+    for (const r of activeRequests.values()) if (r.providerId === id) r.controller.abort()
+    return oauthClient(id).logout()
   })
 
   ipcMain.handle('provider:listModels', async (_e, p: ProviderConfig) => {

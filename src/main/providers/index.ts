@@ -4,11 +4,12 @@ import { chatProvider } from './chat'
 import { claudeProvider } from './claude'
 import { deepseekProvider } from './deepseek'
 import { geminiProvider } from './gemini'
+import { openaiOauthProvider } from './openaiOauth'
 import { customResponsesProvider, responsesProviders } from './responsesVendors'
 import type { ChatProvider, EmitFn } from './types'
 
 const providers: Record<string, ChatProvider> = Object.fromEntries(
-  [geminiProvider, deepseekProvider, claudeProvider, ...responsesProviders].map((p) => [p.id, p])
+  [geminiProvider, deepseekProvider, claudeProvider, openaiOauthProvider, ...responsesProviders].map((p) => [p.id, p])
 )
 
 /** 自定义厂商按协议格式选用实现 */

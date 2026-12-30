@@ -8,12 +8,14 @@ export default function ProviderPicker({
   providers,
   value,
   onSelect,
-  onDelete
+  onDelete,
+  label = '模型厂商'
 }: {
   providers: ProviderConfig[]
   value: string
   onSelect: (id: string) => void
-  onDelete: (provider: ProviderConfig) => void
+  onDelete?: (provider: ProviderConfig) => void
+  label?: string
 }): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -46,7 +48,7 @@ export default function ProviderPicker({
       <button
         className="select provider-picker-btn"
         role="combobox"
-        aria-label="模型厂商"
+        aria-label={label}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => (open ? close() : show())}
@@ -67,7 +69,7 @@ export default function ProviderPicker({
               onClick={() => pick(p.id)}
             >
               <span className="provider-option-name">{p.name}</span>
-              {p.protocol && (
+              {p.protocol && onDelete && (
                 <button
                   className="icon-btn"
                   title="删除"

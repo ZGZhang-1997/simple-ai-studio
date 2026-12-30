@@ -1,6 +1,7 @@
 import { providerReady, sortedProviders } from '@shared/providers'
 import type { ModelInfo, Settings } from '@shared/types'
 import { enabledModels } from '../../store/appStore'
+import { useOAuth } from '../../store/oauthStore'
 
 /** 下拉框选项的值：厂商 ID + 模型 ID（模型 ID 中可能含 “/”，以第一个为界） */
 export const modelKey = (providerId: string, model: string): string => `${providerId}/${model}`
@@ -20,8 +21,9 @@ export default function ModelOptions({
   providerId: string
   model: string
 }): React.JSX.Element {
+  const logins = useOAuth((s) => s.logins)
   const groups = sortedProviders(settings.providers)
-    .filter((p) => p.id === providerId || providerReady(p))
+    .filter((p) => p.id === providerId || providerReady(p, logins))
     .map((p) => {
       const models: Pick<ModelInfo, 'id' | 'name' | 'note'>[] = enabledModels(settings, p.id)
       const missing = p.id === providerId && !models.some((m) => m.id === model)

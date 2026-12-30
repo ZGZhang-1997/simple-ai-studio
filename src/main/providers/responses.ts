@@ -4,7 +4,18 @@ import { effectiveThinkingLevel, PROVIDERS } from '@shared/providers'
 import type { Attachment, ChatHistoryItem, ChatParams, ChatRequest, ProviderConfig, Source, Usage } from '@shared/types'
 import { fileText, prepareSegments } from './attachments'
 import { codeNote, imageType, loadCodeFiles, outputNote, type CodeFile } from './codeExecution'
-import { apiBase, bearer, errorMessage, readError, readJson, readSse, streamBody } from './http'
+import {
+  apiBase,
+  bearer,
+  errorInfo,
+  errorMessage,
+  readError,
+  readJson,
+  readSse,
+  RequestError,
+  requestError,
+  streamBody
+} from './http'
 import type { ChatProvider, EmitFn } from './types'
 
 /**
@@ -36,7 +47,7 @@ export interface ResponsesVendor {
   /** 参考来源只列回答中引用的网页；默认没有引用时列出搜索到的 */
   citedOnly?(model: string): boolean
   /** 接口返回的错误改为更明确的说明 */
-  explainError?(message: string): string | undefined
+  explainError?(error: RequestError): string | undefined
   /** 测试连接时请求中的其他字段 */
   testExtra?: Record<string, unknown>
 }
@@ -88,7 +99,7 @@ export interface OutputItem {
 interface ApiResponse {
   status?: string
   output?: OutputItem[]
-  error?: { message?: string } | null
+  error?: { message?: string; code?: string } | null
   incomplete_details?: { reason?: string } | null
   usage?: {
     input_tokens?: number
@@ -247,7 +258,10 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
   })
 
   /** 请求失败时的错误 */
-  const failure = (message: string): Error => new Error(vendor.explainError?.(message) ?? message)
+  const failure = (error: RequestError): RequestError => {
+    const text = vendor.explainError?.(error)
+    return text ? new RequestError(text, error) : error
+  }
 
   function buildBody(req: ChatRequest, input: unknown[], askSummary: boolean): Record<string, unknown> {
     const { params } = req
@@ -297,11 +311,11 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
       let res = await post(askSummary)
       if (askSummary && res.status === 400) {
         // 有的模型或未经验证的账号不能获取思考摘要：不要求摘要再试一次
-        const error = await readError(res)
-        if (!/summar|reasoning/i.test(error)) throw failure(error)
+        const error = await requestError(res)
+        if (!/summar|reasoning/i.test(`${error.message} ${error.param}`)) throw failure(error)
         res = await post(false)
       }
-      if (!res.ok) throw failure(await readError(res))
+      if (!res.ok) throw failure(await requestError(res))
       const stream = await streamBody(res)
 
       let final: ApiResponse | undefined
@@ -385,10 +399,12 @@ export function responsesProvider(vendor: ResponsesVendor): ChatProvider {
               files.collect(item)
             })
             break
-          case 'response.failed':
-            throw failure(e.response?.error?.message || '生成失败')
+          case 'response.failed': {
+            const { message, code } = e.response?.error ?? {}
+            throw failure(new RequestError(message || '生成失败', { code }))
+          }
           case 'error':
-            throw new Error(errorMessage(data) ?? '生成失败')
+            throw failure(new RequestError(errorMessage(data) ?? '生成失败', errorInfo(data)))
           default: {
             // 没有类型的只可能是错误
             const error = e.type ? undefined : errorMessage(data)

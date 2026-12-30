@@ -10,8 +10,10 @@ const PROTOCOL_RULES: Record<Protocol, FileRules> = {
   anthropic: 'claude',
   gemini: 'gemini'
 }
+/** 与其他厂商规则相同的 */
+const SAME_RULES: Record<string, FileRules> = { 'openai-oauth': 'gpt' }
 export const fileRules = (p: Pick<ProviderConfig, 'id' | 'protocol'>): string =>
-  p.protocol ? PROTOCOL_RULES[p.protocol] : p.id
+  p.protocol ? PROTOCOL_RULES[p.protocol] : (SAME_RULES[p.id] ?? p.id)
 
 /**
  * 可发送的文件类型（按扩展名）。表中没有的扩展名，内容是 UTF-8 文本时按文本文件发送。

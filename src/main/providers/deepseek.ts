@@ -164,7 +164,7 @@ function replayCalls(saved: unknown): unknown[] {
 }
 
 /** 对话中引用的文件在服务器上已不存在：发送前的检查之后才失效的 */
-function explainMissingFile(message: string): string | undefined {
+function explainMissingFile({ message }: Error): string | undefined {
   const missing = /file_ids? do(?:es)? not exist/i.test(message) ? (message.match(/file-[\w-]+/g) ?? []) : []
   if (!missing.length) return undefined
   // 记下这些文件，重新生成时按过期处理并提示重传

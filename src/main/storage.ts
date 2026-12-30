@@ -29,13 +29,14 @@ export function ensureDataDirs(): void {
 // ---------- 原子写入（同一文件串行化） ----------
 const writeChains = new Map<string, Promise<void>>()
 
-export function writeJsonAtomic(path: string, data: unknown): Promise<void> {
+/** mode：文件的权限（仅 macOS 有效） */
+export function writeJsonAtomic(path: string, data: unknown, mode?: number): Promise<void> {
   const prev = writeChains.get(path) ?? Promise.resolve()
   const next = prev
     .catch(() => undefined)
     .then(async () => {
       const tmp = `${path}.tmp`
-      await fs.writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
+      await fs.writeFile(tmp, JSON.stringify(data, null, 2), { encoding: 'utf8', mode })
       await fs.rename(tmp, path)
     })
   writeChains.set(path, next)

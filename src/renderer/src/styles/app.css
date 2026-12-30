@@ -1646,7 +1646,7 @@ body.resizing .toc-resizer.active {
 .composer > * {
   pointer-events: auto;
 }
-.composer-warn .link-btn {
+:is(.composer-warn, .error-box) .link-btn {
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -2596,6 +2596,48 @@ span.pick-toggle {
 /* 已是最新版本、网络测试中能连接的项 */
 .test-result.info {
   color: var(--accent);
+}
+/* 设置 → OAuth登录配置：登录状态和账号，登录按钮按 OpenAI 的规范用黑色或白色 */
+.login-state {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.login-state > svg {
+  flex-shrink: 0;
+}
+.login-state.none {
+  color: var(--text-2);
+}
+.login-state.ok {
+  color: var(--accent);
+}
+.login-state.expired {
+  color: var(--danger);
+}
+.login-account {
+  min-width: 0;
+  margin-left: 0.3rem;
+  font-size: 0.93rem;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.login-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-2);
+}
+.btn-chatgpt,
+.btn-chatgpt:hover:not(:disabled) {
+  border-color: transparent;
+  background: light-dark(#000, #fff);
+  color: light-dark(#fff, #000);
+}
+.btn-chatgpt:hover:not(:disabled) {
+  opacity: 0.85;
 }
 /* 选择模型厂商的下拉菜单，右侧为添加自定义厂商的按钮 */
 .provider-row {

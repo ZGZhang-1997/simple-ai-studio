@@ -15,6 +15,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
+import { OAUTH_PROVIDERS, USAGE_LIMIT_CODE } from '@shared/providers'
 import type { Turn } from '@shared/types'
 import { deleteTurn, regenerate, setReplyText, setTurnExcluded, toggleAuxTurn, toggleTurn } from '../../store/appStore'
 import { alertDialog, confirmDialog, useUi } from '../../store/uiStore'
@@ -335,6 +336,14 @@ function TurnItemImpl({ sessionId, turn, expanded, busy, showToc, auxOf }: Props
             <div className="error-box">
               <AlertCircle size="1.05em" />
               <span>{model.error || '请求失败'}</span>
+              {model.errorCode === USAGE_LIMIT_CODE && (
+                <button
+                  className="link-btn"
+                  onClick={() => void window.api.openExternal(OAUTH_PROVIDERS['openai-oauth'].usageUrl)}
+                >
+                  管理用量
+                </button>
+              )}
             </div>
           )}
           {model.status === 'stopped' && <div className="note">— 已停止生成 —</div>}

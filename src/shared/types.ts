@@ -82,6 +82,9 @@ export interface ChatParams {
   /** GPT 工具 */
   gptSearch: boolean
   gptCode: boolean
+  /** OpenAI(OAuth)：思考等级和工具 */
+  openaiEffort: ThinkingLevel | null
+  openaiSearch: boolean
   /** Kimi：思考等级和工具 */
   kimiEffort: ThinkingLevel | null
   kimiSearch: boolean
@@ -175,6 +178,8 @@ export interface Turn {
     modelId: string
     status: ReplyStatus
     error?: string
+    /** 接口返回的错误代码 */
+    errorCode?: string
     usage?: Usage
     sources?: Source[]
     images?: ReplyImage[]
@@ -283,6 +288,25 @@ export interface ProviderConfig {
   createdAt?: number
 }
 
+/** 用 OAuth 登录的厂商的登录状态；令牌只在主进程中 */
+export interface OAuthStatus {
+  /** none：尚未登录；ok：已登录；expired：登录已失效，需要重新登录 */
+  state: 'none' | 'ok' | 'expired'
+  /** 账号的邮箱或名称；退出登录后为上次登录的 */
+  account?: string
+  /** 已登录时：是否允许使用套餐 */
+  plan?: boolean
+}
+
+/** 登录的方式：saved 登录上次的账号（没有时为新账号）；other 其他账号；consent 重新询问是否允许使用套餐 */
+export type OAuthLoginMode = 'saved' | 'other' | 'consent'
+
+export interface OAuthLoginResult {
+  status: OAuthStatus
+  /** 第一次登录并允许使用套餐：需要说明 */
+  first: boolean
+}
+
 export interface SystemPrompt {
   id: string
   name: string
@@ -337,6 +361,8 @@ export interface Settings {
 export interface InitialState {
   settings: Settings
   tree: Tree
+  /** 用 OAuth 登录的各厂商的登录状态 */
+  logins: Record<string, OAuthStatus>
   dataDir: string
   version: string
 }
@@ -370,7 +396,7 @@ export type ChatEvent =
       finishReason?: string
       aborted?: boolean
     }
-  | { requestId: string; type: 'error'; message: string }
+  | { requestId: string; type: 'error'; message: string; code?: string }
 
 export interface RemoteModel {
   id: string
@@ -415,6 +441,14 @@ export interface Api {
   onChatEvent(cb: (e: ChatEvent) => void): () => void
   listModels(provider: ProviderConfig): Promise<RemoteModel[]>
   testProvider(provider: ProviderConfig, model: string): Promise<string>
+  /** 在系统浏览器中登录，完成后返回；用户取消时返回 null */
+  oauthLogin(id: string, mode: OAuthLoginMode): Promise<OAuthLoginResult | null>
+  /** 不再等待浏览器中的登录 */
+  oauthCancel(id: string): Promise<void>
+  /** 退出登录；返回 false 表示没能通知厂商撤销授权 */
+  oauthLogout(id: string): Promise<boolean>
+  /** 使用中登录状态改变（如已失效） */
+  onOAuthStatus(cb: (id: string, status: OAuthStatus) => void): void
   /** 用给定的代理设置查询出口 IP 和地区 */
   testNetwork(proxy: Settings['proxy']): Promise<NetworkExit>
   setNativeTheme(mode: ThemeMode): Promise<void>

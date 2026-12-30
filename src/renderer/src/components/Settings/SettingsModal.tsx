@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
-import { Cpu, Database, Globe, Info, MessagesSquare, Palette, X } from 'lucide-react'
+import { Cpu, Database, Globe, Info, MessagesSquare, Palette, UserRoundKey, X } from 'lucide-react'
 import { useUi } from '../../store/uiStore'
 import { useHasUpdate } from '../../store/updateStore'
 import ProviderSettings from './ProviderSettings'
 import NetworkSettings from './NetworkSettings'
+import OAuthSettings from './OAuthSettings'
 import SessionSettings from './SessionSettings'
 import AppearanceSettings from './AppearanceSettings'
 import DataSettings from './DataSettings'
@@ -11,6 +12,7 @@ import AboutSettings from './AboutSettings'
 
 const PAGES = [
   { id: 'provider', label: 'API配置', icon: Cpu, el: ProviderSettings },
+  { id: 'oauth', label: 'OAuth登录配置', icon: UserRoundKey, el: OAuthSettings },
   { id: 'network', label: '网络环境', icon: Globe, el: NetworkSettings },
   { id: 'prompts', label: '会话', icon: MessagesSquare, el: SessionSettings },
   { id: 'appearance', label: '外观', icon: Palette, el: AppearanceSettings },

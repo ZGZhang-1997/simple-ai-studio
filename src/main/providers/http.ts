@@ -24,29 +24,66 @@ export function bearer(config: ProviderConfig): Record<string, string> {
   return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
-/** 错误说明：各厂商放在 error.message、error、message 或 msg 中 */
+/** 接口返回的错误 */
+export class RequestError extends Error {
+  /** 厂商的错误代码，以及有问题的参数 */
+  readonly code?: string
+  readonly param?: string
+  /** HTTP 状态；回答途中的错误没有 */
+  readonly status?: number
+  readonly requestId?: string
+
+  constructor(message: string, info: Partial<Pick<RequestError, 'code' | 'param' | 'status' | 'requestId'>> = {}) {
+    super(message)
+    this.code = info.code
+    this.param = info.param
+    this.status = info.status
+    this.requestId = info.requestId
+  }
+}
+
+/** 错误说明：各厂商放在 error.message、error、message、msg 或 detail 中 */
 export function errorMessage(body: string): string | undefined {
   try {
     const j = JSON.parse(body)
     const e = Array.isArray(j) ? j[0] : j
-    const msg = e?.error?.message ?? e?.error ?? e?.message ?? e?.msg
+    const msg = e?.error?.message ?? e?.error ?? e?.message ?? e?.msg ?? e?.detail
     return typeof msg === 'string' && msg ? msg : undefined
   } catch {
     return undefined
   }
 }
 
-/** 从错误响应中提取可读的信息 */
-export async function readError(res: Response): Promise<string> {
+/** 错误代码和有问题的参数：在 error 中，或直接在最外层 */
+export function errorInfo(body: string): Pick<RequestError, 'code' | 'param'> {
+  try {
+    const j = JSON.parse(body)
+    const e = j?.error && typeof j.error === 'object' ? j.error : j
+    const text = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
+    return { code: text(e?.code), param: text(e?.param) }
+  } catch {
+    return {}
+  }
+}
+
+/** 错误响应对应的错误 */
+export async function requestError(res: Response): Promise<RequestError> {
   const body = await res.text().catch(() => '')
   const msg = errorMessage(body)
-  if (msg) return `HTTP ${res.status}: ${msg}`
-  return `HTTP ${res.status} ${res.statusText}${body ? `: ${body.slice(0, 500)}` : ''}`
+  return new RequestError(
+    msg
+      ? `HTTP ${res.status}: ${msg}`
+      : `HTTP ${res.status} ${res.statusText}${body ? `: ${body.slice(0, 500)}` : ''}`,
+    { ...errorInfo(body), status: res.status, requestId: res.headers.get('x-request-id') ?? undefined }
+  )
 }
+
+/** 从错误响应中提取可读的信息 */
+export const readError = async (res: Response): Promise<string> => (await requestError(res)).message
 
 /** 读取 JSON 响应；GLM 的错误可能以 HTTP 200 返回：{"code":401,"msg":"…","success":false} */
 export async function readJson<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(await readError(res))
+  if (!res.ok) throw await requestError(res)
   const body = await res.text()
   const j = JSON.parse(body)
   if (j.error || j.success === false) throw new Error(errorMessage(body) ?? body.slice(0, 500))

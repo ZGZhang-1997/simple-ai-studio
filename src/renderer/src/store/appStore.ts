@@ -26,6 +26,7 @@ import {
   type ExpiredFile,
   type Folder,
   type PendingFile,
+  type ProviderConfig,
   type SessionData,
   type SessionMeta,
   type Settings,
@@ -34,10 +35,11 @@ import {
   type Tree,
   type Turn
 } from '@shared/types'
-import { providerReady } from '@shared/providers'
+import { OAUTH_PROVIDERS, providerProblem } from '@shared/providers'
 import { addToTree, coversTurns, importSettings, type BackupFile, type ImportOptions } from '@shared/backup'
 import { IMPORT_MODEL_LABEL, type ImportedChat, type ImportSource } from '@shared/chatImport'
 import { appendDraft } from '../lib/drafts'
+import { initOAuth, useOAuth } from './oauthStore'
 import { alertDialog, choiceDialog, confirmDialog, showToast, useUi } from './uiStore'
 
 const api = window.api
@@ -180,6 +182,7 @@ export async function init(): Promise<void> {
       sessions[id] = normalizeSession(await api.loadSession(id), id, settings)
     })
   )
+  initOAuth(st.logins)
   set({ ready: true, settings, tree: st.tree, dataDir: st.dataDir, version: st.version, sessions })
   void seedRecentParams()
   api.onChatEvent(handleChatEvent)
@@ -240,6 +243,24 @@ function normalizeSession(data: SessionData | null, id: string, settings: Settin
 export function updateSettings(fn: (s: Settings) => Settings): void {
   set({ settings: fn(get().settings) })
   saveSettingsSoon()
+}
+
+export function updateProvider(id: string, patch: Partial<ProviderConfig>): void {
+  updateSettings((s) => ({ ...s, providers: { ...s.providers, [id]: { ...s.providers[id], ...patch } } }))
+}
+
+/** 从厂商获取模型列表，保留是否选用、备注和手动添加的模型；返回获取到的个数 */
+export async function refreshModels(id: string): Promise<number> {
+  const remote = await api.listModels(get().settings.providers[id])
+  const { models } = get().settings.providers[id]
+  const existing = new Map(models.map((m) => [m.id, m]))
+  const merged = remote.map((r): ModelInfo => {
+    const { enabled = false, note } = existing.get(r.id) ?? {}
+    return { id: r.id, name: r.name, enabled, note }
+  })
+  for (const m of models) if (!remote.some((r) => r.id === m.id) && m.custom) merged.push(m)
+  updateProvider(id, { models: merged })
+  return remote.length
 }
 
 /** 删除自定义的厂商；用它生成会话名的改回使用会话自己的模型 */
@@ -774,9 +795,10 @@ function requestTitle(sessionId: string): Promise<string> {
   const model = gen.providerId ? gen.model : s.params.model
   const provider = settings.providers[providerId]
   if (!provider) return Promise.reject(new Error(PROVIDER_DELETED))
-  if (!providerReady(provider)) {
-    const missing = provider.protocol ? 'API 地址' : 'API Key'
-    return Promise.reject(new Error(`没有填写 ${provider.name} 的 ${missing}，请在 设置 → API配置 中填写，或在 设置 → 会话 中换用其他模型。`))
+  const problem = providerProblem(provider, useOAuth.getState().logins)
+  if (problem) {
+    const where = OAUTH_PROVIDERS[providerId] ? 'OAuth登录配置 中登录' : 'API配置 中填写'
+    return Promise.reject(new Error(`${problem}请在 设置 → ${where}，或在 设置 → 会话 中换用其他模型。`))
   }
   const text = questions.map((q, i) => `【提问 ${i + 1}】\n${q}`).join('\n\n')
   const requestId = newId()
@@ -1728,7 +1750,7 @@ function handleChatEvent(e: ChatEvent): void {
       finishReason: e.finishReason
     }))
   } else {
-    finishRequest(e.requestId, (m) => ({ ...m, status: 'error', error: e.message }))
+    finishRequest(e.requestId, (m) => ({ ...m, status: 'error', error: e.message, errorCode: e.code }))
   }
 }
 

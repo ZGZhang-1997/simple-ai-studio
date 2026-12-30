@@ -114,8 +114,8 @@ export const choiceDialog = (
 ): Promise<string | null> =>
   ask({ kind: 'choice', title, message, choices }).then((v) => (typeof v === 'string' ? v : null))
 
-export const alertDialog = (title: string, message?: string): Promise<void> =>
-  ask({ kind: 'alert', title, message }).then(() => undefined)
+export const alertDialog = (title: string, message?: string, okText?: string): Promise<void> =>
+  ask({ kind: 'alert', title, message, okText }).then(() => undefined)
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 export function showToast(text: string): void {

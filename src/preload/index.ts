@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import type { Api, AuxWindowAction, AuxWindowData, ChatEvent, UpdateProgress } from '../shared/types'
+import type { Api, AuxWindowAction, AuxWindowData, ChatEvent, OAuthStatus, UpdateProgress } from '../shared/types'
 import type { AppMenuCommand } from '../shared/platform'
 
 const api: Api = {
@@ -18,6 +18,12 @@ const api: Api = {
   },
   listModels: (p) => ipcRenderer.invoke('provider:listModels', p),
   testProvider: (p, model) => ipcRenderer.invoke('provider:test', p, model),
+  oauthLogin: (id, mode) => ipcRenderer.invoke('oauth:login', id, mode),
+  oauthCancel: (id) => ipcRenderer.invoke('oauth:cancel', id),
+  oauthLogout: (id) => ipcRenderer.invoke('oauth:logout', id),
+  onOAuthStatus: (cb) => {
+    ipcRenderer.on('oauth:status', (_e: IpcRendererEvent, id: string, status: OAuthStatus) => cb(id, status))
+  },
   testNetwork: (proxy) => ipcRenderer.invoke('network:test', proxy),
   setNativeTheme: (mode) => ipcRenderer.invoke('theme:set', mode),
   setTitleBar: (opts) => ipcRenderer.invoke('titlebar:set', opts),

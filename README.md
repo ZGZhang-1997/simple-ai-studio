@@ -57,7 +57,7 @@
   - TikZ / PGFPlots 使用内置的 TeX 引擎（node-tikzjax，其中的 PGFPlots 换成了 1.18.3），只支持其自带的宏包（tikz、pgfplots、amsmath、amssymb、circuitikz、tikz-cd、chemfig 等），不支持中文；
   - Typst 版本为 0.15，引用的扩展包（`@preview/…`）第一次使用时联网下载；
   - Vega-Lite 引用的在线数据经程序的代理设置获取，相对路径（如 `data/cars.json`）按 vega-datasets 解析。
-- **模型设置**：模型、系统提示词和以下设置，每个会话单独保存。新会话采用最近 5 个发送过文字的会话中用得最多的一套设置（以发送时的设置为准；只改设置、展开收起等不算），一样多时取最近用过的；还没有发送过时沿用上一次关闭的会话页面。设置中指定了默认提示词时用默认提示词。模型下拉框按厂商分组，列出已填写 API Key 的厂商（自定义接入的为已填写 API 地址的）的模型，厂商的顺序与设置中相同；鼠标停在有备注的模型上时，从列表右侧（放不下时从左侧）拉出备注。其余参数一律不传，使用模型默认值。
+- **模型设置**：模型、系统提示词和以下设置，每个会话单独保存。新会话采用最近 5 个发送过文字的会话中用得最多的一套设置（以发送时的设置为准；只改设置、展开收起等不算），一样多时取最近用过的；还没有发送过时沿用上一次关闭的会话页面。设置中指定了默认提示词时用默认提示词。模型下拉框按厂商分组，列出已填写 API Key 的厂商（自定义接入的为已填写 API 地址的，用 ChatGPT 登录的为已登录的）的模型，用 API Key 的 OpenAI 模型在「GPT」下，用 ChatGPT 登录的在「OpenAI(OAuth)」下，厂商的顺序与设置中相同；鼠标停在有备注的模型上时，从列表右侧（放不下时从左侧）拉出备注。其余参数一律不传，使用模型默认值。
   - Gemini：代码执行、Google 搜索、URL 上下文的开关；思考等级单独一个下拉框（模型默认的等级标有「（默认）」，不支持设置的模型不显示）；
   - DeepSeek：联网搜索、读链接的开关（`deepseek-v4-pro` 用它自己的搜索工具，没有读链接；官方文档没有说明其他模型支持）；思考等级下拉框，None 为关闭思考。各厂商的思考等级和默认值不同，所选的等级按厂商分别记录；
   - Claude：联网搜索、读链接、代码执行（运行 Python 代码和 Bash 命令）的开关；思考等级下拉框（同上）；
@@ -67,9 +67,9 @@
   - Grok：联网搜索、X 搜索（搜索 X 上的帖子和用户）、代码执行的开关；思考等级下拉框（同上）；
   - 自定义接入的厂商：思考等级下拉框，只有默认（不传）、Low、Medium、High，所有自定义的厂商共用这一项；没有联网搜索等开关。
 - **悬停提示**：按钮等的悬停提示由程序自己显示，使用界面的中文字体（系统提示在非中文 Windows 上可能用日文字体显示汉字，字形不对）。
-- **设置**（左下角）：API配置（顶部用下拉框选择厂商，按名称的字母顺序排列，自定义接入的按创建时间排在最后；分别配置 API Key、API 地址、测试连接、模型列表；选好的模型列在「厂商提供模型」下拉菜单上面，点 × 不再使用，点「备注」可以写最多 20 字的备注，显示在模型代号后面；厂商提供的模型在下拉菜单中勾选，可多选、可筛选，点它右侧的「更新厂商模型」后菜单自动展开；也可以手动添加模型 ID）、网络环境（代理；查询出口 IP 和地区）、会话（系统提示词管理，超过 12 个时列表内滚动；生成会话名的模型和提示词）、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份、从他处导入会话、回收站保存时间）、关于（版本、检查更新）。
+- **设置**（左下角）：API配置（顶部用下拉框选择厂商，按名称的字母顺序排列，自定义接入的按创建时间排在最后；分别配置 API Key、API 地址、测试连接、模型列表；选好的模型列在「厂商提供模型」下拉菜单上面，点 × 不再使用，点「备注」可以写最多 20 字的备注，显示在模型代号后面；厂商提供的模型在下拉菜单中勾选，可多选、可筛选，点它右侧的「更新厂商模型」后菜单自动展开；也可以手动添加模型 ID）、OAuth登录配置（不用 API Key，用 ChatGPT 账号登录后使用套餐的用量，见「使用 ChatGPT 登录」一节）、网络环境（代理；查询出口 IP 和地区）、会话（系统提示词管理，超过 12 个时列表内滚动；生成会话名的模型和提示词）、外观（浅色/深色/跟随系统、字号）、数据（打开目录、导出/导入备份、从他处导入会话、回收站保存时间）、关于（版本、检查更新）。
 - **导出和导入备份**（设置 → 数据）：
-  - 导出备份：在弹出的窗口中选择要导出的会话（可全选，也可按文件夹选），保存为一个 .json 文件，其中包含会话、所在的各级文件夹和设置，不包含 API Key 和随提问发送的文件。
+  - 导出备份：在弹出的窗口中选择要导出的会话（可全选，也可按文件夹选），保存为一个 .json 文件，其中包含会话、所在的各级文件夹和设置，不包含 API Key、ChatGPT 的登录信息和随提问发送的文件。
   - 导入备份：先选择导入的方式，再选择备份文件。
     - 分类：「会话采用备份中的分类」（默认）从第一级开始，与现有的同名文件夹合并，其中的子文件夹再逐级按名称合并，没有同名的则新建；「会话归入未分类」忽略备份中的分类。
     - 现有会话：「与现有会话合并」（默认）保留现有会话；备份中的同一个会话不重复导入，备份比现有的多出后续对话时补到现有会话中，两边内容不同时另存为一个会话。「替换现有会话」把现有的文件夹和会话放入回收站（先提示会话数）。
@@ -104,8 +104,9 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
   - `UserData\data\settings.json`：设置
   - `UserData\data\tree.json`：文件夹、会话列表和回收站列表（回收站中会话的内容仍在 `sessions/`，彻底删除时才移除）
   - `UserData\data\sessions\<id>.json`：每个会话的内容
+  - `UserData\data\oauth.json`：ChatGPT 的登录信息（整个加密）
   - `UserData\backups\`：程序升级数据格式前的自动备份；其余为浏览器内核的缓存和配置
-- **API Key**：由 Windows 按当前用户加密（DPAPI），换电脑或换 Windows 用户后需重新填写，会话不受影响。只保存密文：加密失败时提示「密钥加密失败」且不保存该 Key；解密失败时保留原密文，直到填写新的 Key。
+- **API Key**：由 Windows 按当前用户加密（DPAPI），换电脑或换 Windows 用户后需重新填写，会话不受影响。只保存密文：加密失败时提示「密钥加密失败」且不保存该 Key；解密失败时保留原密文，直到填写新的 Key。ChatGPT 的登录信息用同样的方式加密，换电脑或换 Windows 用户后需重新登录。
 - **更新**：在 设置 → 关于 中下载新版本并重启即可（覆盖程序文件，不动 `UserData`）。也可以手动更新：关闭程序，把新版 zip 解压到旧文件夹的上一级并选择替换。压缩包不含 `UserData`，数据不会丢失。**不要先删除旧文件夹。**
 - **发布新版本**：修改 `package.json` 的 `version` 后执行 `npm run dist`；推送 `v<版本>` 标签并发布 Release 后，macOS 版自动打包并上传到该 Release。
 - 数据格式发生不兼容变化时，在 `src/main/migrations.ts` 中递增 `CURRENT_SCHEMA_VERSION` 并添加迁移函数；启动时会先把数据完整备份到 `UserData\backups\` 再迁移。只新增字段时无需迁移（加载时自动补齐默认值）。
@@ -122,6 +123,18 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
 ## 图标
 
 源文件为 `build/icon.svg`，打包使用由它导出的 `build/icon.png`（512×512）。修改 SVG 后需重新导出 PNG。
+
+## 使用 ChatGPT 登录
+
+在 设置 → OAuth登录配置 中选「OpenAI（使用 ChatGPT 登录）」，点「使用 ChatGPT 登录」，在浏览器中登录并同意授权，回到程序后显示「已登录」和账号。之后点「更新厂商模型」并勾选模型（登录后自动更新一次），它们出现在发送框模型下拉框的「OpenAI(OAuth)」下。按 OpenAI 的 [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) 实现，不需要 API Key 和客户端密钥。
+
+- **用量**：使用 ChatGPT 套餐的用量，不产生 API 费用。选用这些模型时，发送框中显示「ChatGPT 套餐」，点它在浏览器中打开 ChatGPT 的用量页面；达到上限时，错误提示后面有「管理用量」。
+- **登录状态**：使用时自动续期；超过 30 天没有使用，或在 ChatGPT 中断开后，显示「登录已失效」，重新登录即可。登录时没有允许使用套餐的，点「重新授权」。「使用其他账号登录」在退出登录后出现。
+- **退出登录**：清除本机上的登录信息，并通知 OpenAI 撤销授权；没能通知到时会提示，可在 ChatGPT 的「设置 → 安全和登录」中断开。
+- **与 API 的不同**：不支持代码执行（可以联网搜索、发送图片和文件）；能否使用、有哪些模型由账号的套餐和所在地区决定。
+- **安全**：在系统浏览器中登录，程序得不到密码和 ChatGPT 中的对话；结果通过只在本机打开的临时端口（127.0.0.1）返回，核对签名和本次登录的随机值后才采用。令牌只在主进程中使用，只发给 OpenAI。
+
+实现在 `src/main/oauth/openai.ts` 和 `src/main/providers/openaiOauth.ts`；测试时可用环境变量 `SAS_OAUTH_URL`（仅限 `http://127.0.0.1`）指向模拟的服务器。
 
 ## 自定义api接入
 
@@ -146,7 +159,7 @@ macOS 版由 GitHub Actions 打包（`.github/workflows/mac.yml`）：推送 `v*
 
 厂商提供兼容 OpenAI Responses API 的接口时，前两步只需在 `src/main/providers/responsesVendors.ts` 中写明它的不同之处（可用的工具、模型列表的筛选等）。
 
-Claude 用官方 SDK（`@anthropic-ai/sdk`）调用 Messages API；DeepSeek、GPT、Kimi、MiniMax、GLM、Qwen、Grok 直接请求各自的 Responses API（`src/main/providers/responses.ts`；`store: false`，不在厂商的服务器上保存对话），其中 DeepSeek 的文件上传和联网记录的回传在 `src/main/providers/deepseek.ts` 中。代码执行的显示和图片的取回在 `src/main/providers/codeExecution.ts` 中。自定义接入的厂商按协议格式使用同样的代码，Chat Completions 格式在 `src/main/providers/chat.ts` 中。都经 Electron 的 `net.fetch` 发出，使用程序的代理设置。
+Claude 用官方 SDK（`@anthropic-ai/sdk`）调用 Messages API；DeepSeek、GPT（包括用 ChatGPT 登录的）、Kimi、MiniMax、GLM、Qwen、Grok 直接请求各自的 Responses API（`src/main/providers/responses.ts`；`store: false`，不在厂商的服务器上保存对话），其中 DeepSeek 的文件上传和联网记录的回传在 `src/main/providers/deepseek.ts` 中。代码执行的显示和图片的取回在 `src/main/providers/codeExecution.ts` 中。自定义接入的厂商按协议格式使用同样的代码，Chat Completions 格式在 `src/main/providers/chat.ts` 中。都经 Electron 的 `net.fetch` 发出，使用程序的代理设置。
 
 给 DeepSeek 填写中转地址时，对方也须支持 Responses API（`/responses`）；只支持 Chat Completions 的，请用自定义api接入。
 

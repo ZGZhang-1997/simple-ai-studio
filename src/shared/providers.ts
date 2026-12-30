@@ -1,4 +1,4 @@
-import type { ChatParams, Protocol, ProviderConfig, ThinkingLevel } from './types'
+import type { ChatParams, OAuthStatus, Protocol, ProviderConfig, ThinkingLevel } from './types'
 
 /** 各模型厂商的固定信息：默认配置和界面文案 */
 export interface ProviderMeta {
@@ -135,6 +135,32 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
   }
 }
 
+/** 用 OAuth 登录使用的厂商：没有 API Key，模型列表在登录后获取 */
+export interface OAuthMeta {
+  id: string
+  /** 选择模型时的分类名称，与使用 API 的区分开 */
+  name: string
+  /** 设置 → OAuth登录配置 中的名称 */
+  label: string
+  /** 手动添加模型时的示例 */
+  example: string
+  /** 查看和管理用量的网页 */
+  usageUrl: string
+}
+
+export const OAUTH_PROVIDERS: Record<string, OAuthMeta> = {
+  'openai-oauth': {
+    id: 'openai-oauth',
+    name: 'OpenAI(OAuth)',
+    label: 'OpenAI（使用 ChatGPT 登录）',
+    example: 'gpt-6.2-sol',
+    usageUrl: 'https://chatgpt.com/settings/usage'
+  }
+}
+
+/** 达到套餐用量上限时的错误代码 */
+export const USAGE_LIMIT_CODE = 'subscription_sharing_usage_limit_exceeded'
+
 /** 自定义厂商可选的协议格式：名称、请求路径和 API 地址示例 */
 export const PROTOCOLS: Record<Protocol, { name: string; path: string; example: string }> = {
   chat: { name: 'OpenAI Chat Completions', path: '/chat/completions', example: 'https://example.com/v1' },
@@ -152,14 +178,30 @@ export function sortedProviders(providers: Record<string, ProviderConfig>): Prov
   ]
 }
 
-/** 已填写必需的信息，可以使用。自定义厂商的 API Key 可以不填（如在本机运行的模型） */
-export const providerReady = (p: ProviderConfig): boolean => !!(p.protocol ? p.baseUrl : p.apiKey).trim()
+/**
+ * 还不能使用的原因，可以使用时为空字符串；logins 为各厂商的登录状态。
+ * 自定义厂商的 API Key 可以不填（如在本机运行的模型）
+ */
+export function providerProblem(p: ProviderConfig, logins: Record<string, OAuthStatus>): string {
+  if (OAUTH_PROVIDERS[p.id]) {
+    const { state, plan } = logins[p.id] ?? { state: 'none' }
+    if (state === 'none') return `尚未登录 ${p.name}。`
+    if (state === 'expired') return `${p.name} 的登录已失效，请重新登录。`
+    return plan ? '' : `${p.name} 没有允许使用套餐。`
+  }
+  if (p.protocol) return p.baseUrl.trim() ? '' : `尚未配置 ${p.name} 的 API 地址。`
+  return p.apiKey.trim() ? '' : `尚未配置 ${p.name} 的 API Key。`
+}
+
+/** 已填写必需的信息或已登录，可以使用 */
+export const providerReady = (p: ProviderConfig, logins: Record<string, OAuthStatus>): boolean =>
+  !providerProblem(p, logins)
 
 export const defaultProvider = (id: string): ProviderConfig => {
   const meta = PROVIDERS[id]
   return {
     id,
-    name: meta?.name ?? id,
+    name: (meta ?? OAUTH_PROVIDERS[id])?.name ?? id,
     apiKey: '',
     baseUrl: meta?.baseUrl ?? '',
     models: (meta?.models ?? []).map((m) => ({ ...m, enabled: true }))
@@ -317,6 +359,7 @@ const THINKING_SPECS: Record<string, (model: string) => ThinkingSpec | null> = {
   deepseek: deepseekThinking,
   claude: claudeThinking,
   gpt: gptThinking,
+  'openai-oauth': gptThinking,
   kimi: kimiThinking,
   minimax: minimaxThinking,
   glm: glmThinking,
@@ -326,7 +369,7 @@ const THINKING_SPECS: Record<string, (model: string) => ThinkingSpec | null> = {
 
 /** 返回 null 表示该模型不支持设置思考等级；没有资料的模型（包括自定义厂商的）给出通用等级，默认等级未知 */
 export const thinkingSpec = (providerId: string, model: string): ThinkingSpec | null =>
-  PROVIDERS[providerId] ? (THINKING_SPECS[providerId]?.(model) ?? null) : spec(null, 'low', 'medium', 'high')
+  THINKING_SPECS[providerId] ? THINKING_SPECS[providerId](model) : spec(null, 'low', 'medium', 'high')
 
 /** 各厂商的思考等级分别保存在哪一项设置中 */
 export type ThinkingKey = KeysOf<ThinkingLevel | null>
@@ -335,6 +378,7 @@ const THINKING_KEYS: Record<string, ThinkingKey> = {
   deepseek: 'deepseekEffort',
   claude: 'claudeEffort',
   gpt: 'gptEffort',
+  'openai-oauth': 'openaiEffort',
   kimi: 'kimiEffort',
   minimax: 'minimaxEffort',
   glm: 'glmEffort',
@@ -391,6 +435,8 @@ const PARAM_TOGGLES: Record<string, ParamToggle[]> = {
     search('gptSearch', 'web_search：联网搜索、打开网页并给出来源'),
     code('gptCode', 'code_interpreter：编写并运行 Python 代码')
   ],
+  // 使用 ChatGPT 套餐时不支持 code_interpreter
+  'openai-oauth': [search('openaiSearch', 'web_search：联网搜索、打开网页并给出来源')],
   kimi: [search('kimiSearch')],
   minimax: [search('minimaxSearch', 'web_search：联网搜索（接口不提供来源）')],
   glm: [search('glmSearch')],
