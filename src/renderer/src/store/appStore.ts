@@ -596,8 +596,10 @@ export async function importChats(chats: ImportedChat[], source: ImportSource): 
         const model: Turn['model'] =
           t.model || t.thoughts
             ? { text: t.model, modelId: label, status: t.incomplete ? 'stopped' : 'done', finishedAt: at }
-            : // 没有回答的提问
-              { text: '', modelId: label, status: 'stopped' }
+            : t.error
+              ? { text: '', modelId: label, status: 'error', error: t.error }
+              : // 没有回答的提问
+                { text: '', modelId: label, status: 'stopped' }
         if (t.thoughts) model.thoughts = t.thoughts
         if (t.sources?.length) model.sources = t.sources
         return { id: newId(), user: { text: t.user, createdAt: at }, model }
@@ -774,7 +776,7 @@ function requestTitle(sessionId: string): Promise<string> {
   if (!provider) return Promise.reject(new Error(PROVIDER_DELETED))
   if (!providerReady(provider)) {
     const missing = provider.protocol ? 'API 地址' : 'API Key'
-    return Promise.reject(new Error(`没有填写 ${provider.name} 的 ${missing}，请在 设置 → 模型api配置 中填写，或在 设置 → 会话 中换用其他模型。`))
+    return Promise.reject(new Error(`没有填写 ${provider.name} 的 ${missing}，请在 设置 → API配置 中填写，或在 设置 → 会话 中换用其他模型。`))
   }
   const text = questions.map((q, i) => `【提问 ${i + 1}】\n${q}`).join('\n\n')
   const requestId = newId()

@@ -20,6 +20,10 @@
  *  - DeepSeek 网页版：「系统设置 → 数据管理 → 导出所有历史对话」得到的 .zip 文件，
  *    其中 chat_sessions/<id>.json 各是一个会话（较早的导出为一个 conversations.json）。
  *    消息按 parent_id 连成树（编辑提问、重新生成会产生分支），导入当前显示的那一支。
+ *
+ *  - Chatbox：「设置 → 数据与备份 → 导出数据」得到的 .zip 文件（当前格式 V3），
+ *    其中 sessions/<id>.jsonl 各是一个会话，每行一条记录：session（会话）、thread（话题）、message（消息）。
+ *    消息也连成树，activeChildId 为当前显示的分支。一个会话可以有几个话题，上下文互不相通，各导入为一个会话。
  */
 import type { Source } from './types'
 
@@ -33,6 +37,8 @@ export interface ImportedTurn {
   at?: number
   /** 回答没有完成（生成中被停止） */
   incomplete?: boolean
+  /** 没有回答的内容时，请求失败的原因 */
+  error?: string
 }
 
 export interface ImportedChat {
@@ -40,13 +46,25 @@ export interface ImportedChat {
   turns: ImportedTurn[]
 }
 
-export type ImportSource = 'aistudio' | 'deepseek' | 'cherry'
+export type ImportSource = 'aistudio' | 'deepseek' | 'cherry' | 'chatbox'
+
+/** 从 .zip 文件导入的来源 */
+export type ZipSource = 'deepseek' | 'chatbox'
+
+const ZIP_SESSIONS: Record<ZipSource, RegExp> = {
+  deepseek: /(^|[\\/])(chat_sessions[\\/][^\\/]+|conversations)\.json$/i,
+  chatbox: /(^|[\\/])sessions[\\/][^\\/]+\.jsonl$/i
+}
+
+/** .zip 中的一个文件是不是会话文件 */
+export const isZipSession = (source: ZipSource, path: string): boolean => ZIP_SESSIONS[source].test(path)
 
 /** 导入的回答显示的模型名（导出的内容中没有或不统一） */
 export const IMPORT_MODEL_LABEL: Record<ImportSource, string> = {
   aistudio: 'Google AI Studio',
   deepseek: 'DeepSeek',
-  cherry: 'Cherry Studio'
+  cherry: 'Cherry Studio',
+  chatbox: 'Chatbox'
 }
 
 // ---------- Markdown（Google AI Studio、Cherry Studio） ----------
@@ -337,4 +355,186 @@ export function parseDeepSeekExport(files: Record<string, string>): { chats: Imp
     chats: chats.sort((a, b) => b.updatedAt - a.updatedAt).map(({ title, turns }) => ({ title, turns })),
     failed
   }
+}
+
+// ---------- Chatbox ----------
+
+interface CbPart {
+  type?: string
+  text?: string
+  /** 只用于原样发回给厂商的内容，Chatbox 中不显示 */
+  protocolOnly?: boolean
+  /** 联网搜索（tool-call）的结果 */
+  result?: { searchResults?: unknown }
+}
+
+interface CbMessage {
+  role?: string
+  contentParts?: unknown
+  /** 较早的消息的思考过程 */
+  reasoningContent?: string
+  files?: unknown
+  timestamp?: number
+  generating?: boolean
+  error?: string
+  /** 压缩上下文时生成的摘要，不是对话 */
+  isSummary?: boolean
+  /** 分支起点的标记，不是对话 */
+  isForkMarker?: boolean
+  /** 后台任务完成时由 Chatbox 发出的消息，不是用户的提问 */
+  backgroundTask?: unknown
+}
+
+interface CbRow {
+  threadId?: string
+  messageId?: string
+  parentMessageId?: string | null
+  activeChildId?: string | null
+  siblingOrder?: number
+  kind?: string
+  message?: CbMessage
+}
+
+interface CbThread {
+  threadId?: string
+  /** 当前话题为 -1，历史话题从 0 起，越大越新 */
+  threadOrder?: number
+  name?: string | null
+  rootMessageId?: string | null
+}
+
+/** 请求失败的原因：厂商返回的多为 JSON，取其中的说明 */
+function cbError(error: string): string {
+  try {
+    const body = JSON.parse(error) as Record<string, unknown>
+    const e = (body.error && typeof body.error === 'object' ? body.error : body) as Record<string, unknown>
+    const text = [e.detail, e.message, body.error].find((v) => typeof v === 'string' && v.trim())
+    if (text) return String(text).trim()
+  } catch {
+    // 不是 JSON，原样显示
+  }
+  return error.trim()
+}
+
+/** 一个话题中当前显示的那一支消息，从第一条到最后一条 */
+function cbPath(thread: CbThread, rows: CbRow[]): CbMessage[] {
+  const byId = new Map(rows.map((r) => [r.messageId, r]))
+  const children = new Map<string, CbRow[]>()
+  for (const r of rows) {
+    if (!r.parentMessageId) continue
+    const list = children.get(r.parentMessageId)
+    if (list) list.push(r)
+    else children.set(r.parentMessageId, [r])
+  }
+  const path: CbMessage[] = []
+  const seen = new Set<CbRow>()
+  let row = byId.get(thread.rootMessageId ?? undefined) ?? rows.find((r) => !r.parentMessageId)
+  while (row && !seen.has(row)) {
+    seen.add(row)
+    if (row.message && row.kind !== 'summary') path.push(row.message)
+    const kids: CbRow[] = children.get(row.messageId ?? '') ?? []
+    const active = row.activeChildId
+    // 选中的是还没有消息的新分支时，取最后一个分支
+    row =
+      kids.find((k) => k.messageId === active) ?? kids.sort((a, b) => (b.siblingOrder ?? 0) - (a.siblingOrder ?? 0))[0]
+  }
+  return path
+}
+
+function cbTurns(messages: CbMessage[]): ImportedTurn[] {
+  const join = (a: string | undefined, b: string): string => [a, b].filter(Boolean).join('\n\n')
+  const turns: ImportedTurn[] = []
+  for (const m of messages) {
+    if (m.isSummary || m.isForkMarker || m.backgroundTask || (m.role !== 'user' && m.role !== 'assistant')) continue
+    const parts = asArray<CbPart>(m.contentParts).filter((p) => p && typeof p === 'object')
+    const text = (type: string): string =>
+      parts
+        .filter((p) => p.type === type && !p.protocolOnly && typeof p.text === 'string')
+        .map((p) => p.text!.trim())
+        .filter(Boolean)
+        .join('\n\n')
+    // 图片和文件不导入；只有图片或文件时写明，否则这一条是空的
+    const files = asArray<{ name?: string }>(m.files).map((f) => `（文件：${f?.name || '未命名'}）`)
+    const content =
+      text('text') || [...parts.filter((p) => p.type === 'image').map(() => '（图片）'), ...files].join('\n')
+    const at = time(m.timestamp)
+    let turn = turns[turns.length - 1]
+    if (m.role === 'user') {
+      // 连续的提问（中间没有回答）合并为一次提问
+      if (turn && !turn.model && !turn.thoughts && !turn.error) turn.user = join(turn.user, content)
+      else turns.push({ user: content, model: '', at })
+      continue
+    }
+    // 连续的回答（没有发新的提问，又生成了一次）合并
+    if (!turn) turns.push((turn = { user: '', model: '', at }))
+    turn.model = join(turn.model, content)
+    const thoughts = text('reasoning') || (m.reasoningContent ?? '').trim()
+    if (thoughts) turn.thoughts = join(turn.thoughts, thoughts)
+    for (const p of parts) {
+      for (const r of asArray<{ title?: string; link?: string }>(p.result?.searchResults)) {
+        if (typeof r?.link !== 'string' || !r.link || turn.sources?.some((s) => s.uri === r.link)) continue
+        ;(turn.sources ??= []).push({ title: (typeof r.title === 'string' && r.title.trim()) || r.link, uri: r.link })
+      }
+    }
+    if (m.error) turn.error = cbError(m.error)
+    turn.incomplete = !content || !!m.error || !!m.generating
+  }
+  return turns.filter((t) => t.user || t.model || t.thoughts)
+}
+
+/** 一个 .jsonl 文件中的会话：当前话题在前，之后是历史话题（新的在前）；内容不完整时抛出错误 */
+function parseCbSession(content: string): { chats: ImportedChat[]; order: number } {
+  let session: { name?: string; hidden?: boolean } | undefined
+  let order = 0
+  const threads: CbThread[] = []
+  const rows: CbRow[] = []
+  for (const line of content.replace(/^\uFEFF/, '').split('\n')) {
+    if (!line.trim()) continue
+    const r = JSON.parse(line)
+    if (r.type === 'session') {
+      session = r.session
+      order = Number(r.meta?.sortOrder ?? r.meta?.createdAt) || 0
+    } else if (r.type === 'thread' && r.thread) threads.push(r.thread)
+    else if (r.type === 'message' && r.message) rows.push(r.message)
+  }
+  if (!session || (rows.length && !threads.length)) throw new Error('会话文件不完整')
+  // Chatbox 中不显示的会话
+  if (session.hidden) return { chats: [], order }
+
+  const chats: ImportedChat[] = []
+  const rank = (t: CbThread): number => (t.threadOrder === -1 ? Infinity : (t.threadOrder ?? 0))
+  for (const thread of threads.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(b) - rank(a)))) {
+    const turns = cbTurns(
+      cbPath(
+        thread,
+        rows.filter((r) => r.threadId === thread.threadId)
+      )
+    )
+    // 没有对话的话题（新建后没有提问）
+    if (!turns.length) continue
+    const name = ((thread.threadOrder === -1 && session.name) || thread.name || '').trim()
+    // 没有起名的会话
+    const title = /^(untitled|未命名)$/i.test(name) ? '' : name
+    chats.push({ title: title || titleFromTurns(turns) || '导入的会话', turns })
+  }
+  return { chats, order }
+}
+
+/**
+ * Chatbox 导出的 zip 中的会话文件（路径 → 内容）。
+ * 返回其中的会话（按 Chatbox 中的顺序）和无法识别的会话数，没有对话的会话不计；zip 中没有会话文件时返回 null
+ */
+export function parseChatboxExport(files: Record<string, string>): { chats: ImportedChat[]; failed: number } | null {
+  const contents = Object.entries(files).filter(([path]) => isZipSession('chatbox', path))
+  if (!contents.length) return null
+  const sessions: { chats: ImportedChat[]; order: number }[] = []
+  let failed = 0
+  for (const [, content] of contents) {
+    try {
+      sessions.push(parseCbSession(content))
+    } catch {
+      failed++
+    }
+  }
+  return { chats: sessions.sort((a, b) => b.order - a.order).flatMap((s) => s.chats), failed }
 }

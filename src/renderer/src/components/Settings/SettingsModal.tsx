@@ -10,7 +10,7 @@ import DataSettings from './DataSettings'
 import AboutSettings from './AboutSettings'
 
 const PAGES = [
-  { id: 'provider', label: '模型api配置', icon: Cpu, el: ProviderSettings },
+  { id: 'provider', label: 'API配置', icon: Cpu, el: ProviderSettings },
   { id: 'network', label: '网络环境', icon: Globe, el: NetworkSettings },
   { id: 'prompts', label: '会话', icon: MessagesSquare, el: SessionSettings },
   { id: 'appearance', label: '外观', icon: Palette, el: AppearanceSettings },

@@ -21,7 +21,7 @@ function TitleGenSettings(): React.JSX.Element {
     <div className="card">
       <div className="card-title">生成会话名功能</div>
       <div className="field">
-        <label>模型</label>
+        <label>所用模型（建议使用低成本模型）</label>
         <select
           className="select title-model"
           value={gen.providerId ? modelKey(gen.providerId, gen.model) : ''}

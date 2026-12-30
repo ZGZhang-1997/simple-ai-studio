@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import type { MainDiagramKind } from '@shared/diagrams'
 import type { BackupFile } from '@shared/backup'
+import { isZipSession, type ZipSource } from '@shared/chatImport'
 import { defaultSettings, normalizeTree, TAB_BAR_REM } from '@shared/defaults'
 import { macLightsPosition } from '@shared/platform'
 import type {
@@ -246,7 +247,7 @@ export function registerIpc(): void {
     return Promise.all(filePaths.map(async (p) => ({ name: basename(p), text: await fs.readFile(p, 'utf8') })))
   })
 
-  ipcMain.handle('import:pickZip', async (e) => {
+  ipcMain.handle('import:pickZip', async (e, source: ZipSource) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {
       title: '选择 .zip 文件',
@@ -254,8 +255,8 @@ export function registerIpc(): void {
       properties: ['openFile']
     })
     if (canceled || !filePaths[0]) return null
-    // 只读会话所在的 JSON 文件（不读其中的账号信息 user.json）
-    const entries = readZip(await fs.readFile(filePaths[0]), (n) => /\.json$/i.test(n) && !/(^|\/)user\.json$/i.test(n))
+    // 只读会话文件：其他文件中有账号信息（DeepSeek 的 user.json）、可能有 API Key（Chatbox 的 settings.json）
+    const entries = readZip(await fs.readFile(filePaths[0]), (n) => isZipSession(source, n))
     const files: Record<string, string> = {}
     for (const [name, data] of entries) files[name] = data.toString('utf8')
     return { name: basename(filePaths[0]), files }

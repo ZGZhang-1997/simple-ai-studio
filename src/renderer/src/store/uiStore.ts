@@ -45,7 +45,7 @@ interface UiState {
   /** 窗口是否全屏（macOS 全屏时没有红黄绿按钮） */
   fullScreen: boolean
   settingsPage: string
-  /** 设置 → 模型api配置 中选中的厂商；null 表示 lastParams 中的厂商 */
+  /** 设置 → API配置 中选中的厂商；null 表示 lastParams 中的厂商 */
   settingsProvider: string | null
   renamingId: string | null
   setRenaming(id: string | null): void

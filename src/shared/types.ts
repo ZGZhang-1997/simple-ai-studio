@@ -1,5 +1,6 @@
 import type { ResizeDir } from './auxWindow'
 import type { BackupFile } from './backup'
+import type { ZipSource } from './chatImport'
 import type { MainDiagramKind, RenderResult } from './diagrams'
 import type { AppMenuCommand } from './platform'
 
@@ -428,8 +429,8 @@ export interface Api {
   copySessionFiles(from: string, to: string): Promise<void>
   /** 选择要导入的会话文件（.md，可多选）；取消时返回 null */
   pickImportMarkdown(): Promise<{ name: string; text: string }[] | null>
-  /** 选择要导入的 .zip 文件，返回其中的 JSON 文件（路径 → 内容）；取消时返回 null */
-  pickImportZip(): Promise<{ name: string; files: Record<string, string> } | null>
+  /** 选择要导入的 .zip 文件，返回其中的会话文件（路径 → 内容）；取消时返回 null */
+  pickImportZip(source: ZipSource): Promise<{ name: string; files: Record<string, string> } | null>
   openExternal(url: string): Promise<void>
   /** 在主进程渲染图表（后台线程或在线服务） */
   renderDiagram(kind: MainDiagramKind, code: string): Promise<RenderResult>

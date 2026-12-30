@@ -4,7 +4,7 @@ import type { ProviderConfig } from '@shared/types'
 /** API 地址（去掉末尾的 /）；没有填写时用默认地址，自定义厂商没有默认地址 */
 export function apiBase(config: ProviderConfig): string {
   const base = (config.baseUrl.trim() || PROVIDERS[config.id]?.baseUrl || '').replace(/\/+$/, '')
-  if (!base) throw new Error(`尚未填写 ${config.name} 的 API 地址，请在 设置 → 模型api配置 中填写`)
+  if (!base) throw new Error(`尚未填写 ${config.name} 的 API 地址，请在 设置 → API配置 中填写`)
   if (!/^https?:\/\//i.test(base)) throw new Error(`${config.name} 的 API 地址应以 https:// 或 http:// 开头`)
   return base
 }
@@ -13,7 +13,7 @@ export function apiBase(config: ProviderConfig): string {
 export function apiKey(config: ProviderConfig): string {
   const key = config.apiKey.trim()
   if (!key && !config.protocol) {
-    throw new Error(`尚未配置 ${config.name} API Key，请在 设置 → 模型api配置 中填写`)
+    throw new Error(`尚未配置 ${config.name} API Key，请在 设置 → API配置 中填写`)
   }
   return key
 }

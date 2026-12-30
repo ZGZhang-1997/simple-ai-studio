@@ -3,10 +3,12 @@ import { ClipboardPaste, Download, FileUp, FolderOpen, Upload } from 'lucide-rea
 import type { TrashRetention } from '@shared/types'
 import {
   parseAiStudioMarkdown,
+  parseChatboxExport,
   parseCherryMarkdown,
   parseDeepSeekExport,
   type ImportedChat,
-  type ImportSource
+  type ImportSource,
+  type ZipSource
 } from '@shared/chatImport'
 import {
   expiredTrash,
@@ -24,13 +26,23 @@ import ImportBackupDialog from './ImportBackupDialog'
 const SOURCES: { value: ImportSource; label: string }[] = [
   { value: 'aistudio', label: 'Google AI Studio' },
   { value: 'deepseek', label: 'DeepSeek网页版' },
-  { value: 'cherry', label: 'Cherry Studio' }
+  { value: 'cherry', label: 'Cherry Studio' },
+  { value: 'chatbox', label: 'Chatbox' }
 ]
+
+/** 从 .zip 文件导入的来源：解析的函数，以及选错文件时的说明 */
+const ZIP_IMPORTS: Record<ZipSource, { parse: typeof parseDeepSeekExport; hint: string }> = {
+  deepseek: { parse: parseDeepSeekExport, hint: '请选择在 DeepSeek 网页版「数据管理」中导出的 .zip 文件。' },
+  chatbox: {
+    parse: parseChatboxExport,
+    hint: '请选择在 Chatbox「数据与备份」中导出的 .zip 文件，导出时格式选「当前格式」。'
+  }
+}
 
 /** 上次选择的来源（关闭设置后再打开时保持） */
 let lastSource: ImportSource = 'aistudio'
 
-/** 从其他程序导入会话：Google AI Studio 粘贴复制的内容，DeepSeek 网页版选择 .zip，Cherry Studio 选择 .md */
+/** 从其他程序导入会话：Google AI Studio 粘贴复制的内容，DeepSeek 网页版和 Chatbox 选择 .zip，Cherry Studio 选择 .md */
 function ChatImport(): React.JSX.Element {
   const [source, setSource] = useState<ImportSource>(lastSource)
   const [text, setText] = useState('')
@@ -43,7 +55,7 @@ function ChatImport(): React.JSX.Element {
       chats.length > 0 && `${chats.length}个会话成功导入`,
       failed > 0 && `${failed}个会话未能成功导入`
     ].filter(Boolean)
-    await alertDialog(parts.join('，') + '。')
+    await alertDialog(parts.length ? parts.join('，') + '。' : '文件中没有可以导入的对话。')
   }
 
   const run = async (work: () => Promise<void>): Promise<void> => {
@@ -64,17 +76,15 @@ function ChatImport(): React.JSX.Element {
       if (chat) setText('')
     })
 
-  const importDeepSeek = (): Promise<void> =>
+  const importZip = (from: ZipSource): Promise<void> =>
     run(async () => {
-      const file = await window.api.pickImportZip()
+      const file = await window.api.pickImportZip(from)
       if (!file) return
-      const result = parseDeepSeekExport(file.files)
-      // 不是 DeepSeek 导出的文件
+      const { parse, hint } = ZIP_IMPORTS[from]
+      const result = parse(file.files)
+      // 不是从这个来源导出的文件
       if (!result) {
-        await alertDialog(
-          '无法导入',
-          `「${file.name}」中没有会话文件。请选择在 DeepSeek 网页版「数据管理」中导出的 .zip 文件。`
-        )
+        await alertDialog('无法导入', `「${file.name}」中没有会话文件。${hint}`)
         return
       }
       await save(result.chats, result.failed)
@@ -135,6 +145,11 @@ function ChatImport(): React.JSX.Element {
           在 Cherry Studio 中右键点击会话，选择「导出」→「导出为 Markdown」，得到一个 .md 文件。
         </div>
       )}
+      {source === 'chatbox' && (
+        <div className="field-hint">
+          在 Chatbox「设置 → 数据与备份」中点击「导出数据」，得到一个 .zip 文件，其中的会话都会导入（不含图片和文件）。
+        </div>
+      )}
 
       <div className="row-actions">
         {source === 'aistudio' && (
@@ -142,8 +157,8 @@ function ChatImport(): React.JSX.Element {
             <ClipboardPaste size="1em" /> 导入
           </button>
         )}
-        {source === 'deepseek' && (
-          <button className="btn btn-primary" disabled={busy} onClick={() => void importDeepSeek()}>
+        {(source === 'deepseek' || source === 'chatbox') && (
+          <button className="btn btn-primary" disabled={busy} onClick={() => void importZip(source)}>
             <FileUp size="1em" /> 选择 .zip 文件
           </button>
         )}
